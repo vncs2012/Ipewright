@@ -24,6 +24,7 @@ import { FFPage } from './ffPage';
 import { PageBinding } from '../page';
 
 import type { BrowserOptions } from '../browser';
+import type { Progress } from '../progress';
 import type { SdkObject } from '../instrumentation';
 import type { InitScript, Page } from '../page';
 import type { ConnectionTransport } from '../transport';
@@ -308,8 +309,15 @@ export class FFBrowserContext extends BrowserContext {
 
   async setGeolocation(geolocation?: types.Geolocation): Promise<void> {
     verifyGeolocation(geolocation);
+    this.reuseState.markTainted('geolocation');
     this._options.geolocation = geolocation;
     await this._browser.session.send('Browser.setGeolocationOverride', { browserContextId: this._browserContextId, geolocation: geolocation || null });
+  }
+
+  protected override async doResetForReuse(progress: Progress, _visitedOrigins: Set<string>): Promise<boolean> {
+    await progress.race(this.clearPermissions());
+    // Let BrowserContext.resetForReuse run setStorageState('resetForReuse') for origin storage cleanup.
+    return false;
   }
 
   async doUpdateExtraHTTPHeaders(): Promise<void> {

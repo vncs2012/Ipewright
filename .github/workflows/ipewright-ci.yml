@@ -1,0 +1,50 @@
+name: Ipewright CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build monorepo
+        run: npm run build
+
+      - name: Lint, typecheck, and DEPS check
+        run: |
+          npm run eslint
+          npm run tsc
+          npm run check-deps
+
+      - name: Install Chromium
+        run: node packages/playwright-core/cli.js install --with-deps chromium
+
+      - name: Run core Chromium regression tests
+        run: npm run ctest tests/library/browsercontext-reuse.spec.ts tests/page/selectors-role.spec.ts tests/page/page-wait-for-selector-1.spec.ts -- --reporter=line
+
+      - name: Run test-runner reuse and retry isolation tests
+        run: npm run ttest tests/playwright-test/playwright.reuse.spec.ts -- --reporter=line
+
+      - name: Run 200-iteration strict leak audit stress test
+        run: node benchmarks/stress-isolation.mjs
+
+      - name: Verify Python RPC driver compatibility
+        run: python3 benchmarks/python_driver_smoke.py

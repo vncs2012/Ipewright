@@ -24,6 +24,7 @@ import { WKPage } from './wkPage';
 import { translatePathToWSL } from './webkit';
 
 import type { BrowserOptions } from '../browser';
+import type { Progress } from '../progress';
 import type { SdkObject } from '../instrumentation';
 import type { InitScript, Page } from '../page';
 import type { ConnectionTransport } from '../transport';
@@ -304,9 +305,16 @@ export class WKBrowserContext extends BrowserContext {
 
   async setGeolocation(geolocation?: types.Geolocation): Promise<void> {
     verifyGeolocation(geolocation);
+    this.reuseState.markTainted('geolocation');
     this._options.geolocation = geolocation;
     const payload: any = geolocation ? { ...geolocation, timestamp: Date.now() } : undefined;
     await this._browser._browserSession.send('Playwright.setGeolocationOverride', { browserContextId: this._browserContextId, geolocation: payload });
+  }
+
+  protected override async doResetForReuse(progress: Progress, _visitedOrigins: Set<string>): Promise<boolean> {
+    await progress.race(this.clearPermissions());
+    // Let BrowserContext.resetForReuse run setStorageState('resetForReuse') for origin storage cleanup.
+    return false;
   }
 
   async doUpdateExtraHTTPHeaders(): Promise<void> {

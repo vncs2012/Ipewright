@@ -30,16 +30,16 @@ export interface ContextPoolConfig {
 
 export function getContextPoolConfig(browserName: string): ContextPoolConfig {
   const reuseConfig = getContextReuseConfig();
-  const isChromium = browserName === 'chromium';
+  const supportedBrowser = browserName === 'chromium' || browserName === 'firefox' || browserName === 'webkit';
   const rawSize = process.env.IPEWRIGHT_CONTEXT_POOL_SIZE;
-  let poolSize = isChromium ? 1 : 0;
+  let poolSize = supportedBrowser ? 1 : 0;
   if (rawSize !== undefined && rawSize !== '') {
     const parsed = Number(rawSize);
     if (Number.isFinite(parsed) && parsed >= 0)
       poolSize = Math.floor(parsed);
   }
   const poolNewContextEnv = (process.env.IPEWRIGHT_CONTEXT_POOL || '').toLowerCase();
-  const poolNewContext = isChromium && (poolNewContextEnv === '1' || poolNewContextEnv === 'true');
+  const poolNewContext = supportedBrowser && (poolNewContextEnv === '1' || poolNewContextEnv === 'true');
   return {
     poolSize,
     poolNewContext,
