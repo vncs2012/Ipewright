@@ -25,12 +25,14 @@ export interface ContextReuseConfig {
   maxReuses: number;
   maxAgeMs: number;
   auditMode: ContextAuditMode;
+  keepHttpCache: boolean;
 }
 
 export function getContextReuseConfig(): ContextReuseConfig {
   const maxReusesRaw = Number(process.env.IPEWRIGHT_CONTEXT_MAX_REUSES);
   const maxAgeMsRaw = Number(process.env.IPEWRIGHT_CONTEXT_MAX_AGE_MS);
   const auditEnv = (process.env.IPEWRIGHT_AUDIT_LEAKS || '').toLowerCase();
+  const keepHttpCacheEnv = (process.env.IPEWRIGHT_KEEP_HTTP_CACHE || '').toLowerCase();
 
   let auditMode: ContextAuditMode = 'off';
   if (auditEnv === 'strict')
@@ -42,6 +44,7 @@ export function getContextReuseConfig(): ContextReuseConfig {
     maxReuses: Number.isFinite(maxReusesRaw) && maxReusesRaw > 0 ? maxReusesRaw : 50,
     maxAgeMs: Number.isFinite(maxAgeMsRaw) && maxAgeMsRaw > 0 ? maxAgeMsRaw : 5 * 60_000,
     auditMode,
+    keepHttpCache: keepHttpCacheEnv === '1' || keepHttpCacheEnv === 'true',
   };
 }
 

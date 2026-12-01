@@ -22,6 +22,7 @@ import { createGuid } from '@utils/crypto';
 import { Artifact } from '../artifact';
 import { Browser } from '../browser';
 import { BrowserContext, verifyGeolocation } from '../browserContext';
+import { getContextReuseConfig } from '../contextReuse';
 import { Frame } from '../frames';
 import * as network from '../network';
 import { Page } from '../page';
@@ -531,11 +532,13 @@ export class CRBrowserContext extends BrowserContext<CREventsMap> {
   }
 
   protected override async doResetForReuse(progress: Progress, visitedOrigins: Set<string>): Promise<boolean> {
+    const { keepHttpCache } = getContextReuseConfig();
     const tasks: Promise<any>[] = [
-      this.clearCache(),
       this.doClearCookies(),
       this.clearPermissions(),
     ];
+    if (!keepHttpCache)
+      tasks.push(this.clearCache());
 
     const page = this.pages()[0];
     const crPage = page ? (page.delegate as CRPage) : undefined;

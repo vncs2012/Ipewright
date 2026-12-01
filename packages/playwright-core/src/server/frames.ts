@@ -1158,7 +1158,9 @@ export class Frame extends SdkObject<FrameEventMap> {
       if (timeout) {
         // Make sure we react immediately upon page close or frame detach.
         // We need this to show expected/received values in time.
-        const actionPromise = new Promise(f => setTimeout(f, timeout));
+        const actionPromise = timeout >= 50
+          ? this._waitForDomMutationOrTimeout(timeout)
+          : new Promise<void>(f => setTimeout(f, timeout));
         await progress.race(LongStandingScope.raceMultiple([
           this._page.openScope,
           this._detachedScope,
@@ -1175,6 +1177,28 @@ export class Frame extends SdkObject<FrameEventMap> {
         continue;
       }
     }
+  }
+
+  private _waitForDomMutationOrTimeout(timeoutMs: number): Promise<void> {
+    return new Promise<void>(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled)
+          return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      const context = this._contextData.get('utility')?.context;
+      if (!context)
+        return;
+      context.injectedScript().then(injected => {
+        if (settled)
+          return;
+        return injected.evaluate((s, ms) => s.waitForDomMutation(ms), timeoutMs);
+      }).then(finish, finish);
+    });
   }
 
   isNonRetriableError(e: Error) {

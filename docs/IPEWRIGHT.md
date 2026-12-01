@@ -20,7 +20,8 @@ All options have safe defaults and preserve standard Playwright behavior when un
 | `IPEWRIGHT_CONTEXT_MAX_REUSES` | `50` | Maximum number of reuses per `BrowserContext` before discarding and replacing it. |
 | `IPEWRIGHT_CONTEXT_MAX_AGE_MS` | `300000` (5 min) | Maximum lifetime (TTL) of a reused or pooled `BrowserContext`. |
 | `IPEWRIGHT_CONTEXT_POOL_SIZE` | `1` (Chromium), `0` (others) | Number of standby pre-warmed contexts per `Browser`. Set `0` to disable prewarming. |
-| `IPEWRIGHT_CONTEXT_POOL` | `off` | Set `1` to serve standard `browser.newContext()` calls from the pre-warmed standby pool (ideal for `playwright-python`). |
+| `IPEWRIGHT_CONTEXT_POOL` | `off` | Set `1` to serve standard `browser.newContext()` + `context.newPage()` calls from the pre-warmed `Context + Page` standby pool (ideal for `playwright-python`). |
+| `IPEWRIGHT_KEEP_HTTP_CACHE` | `off` | Set `1` to preserve HTTP/V8 bytecode cache across recycled contexts (opt-in; cookies, storage, IndexedDB, CacheStorage, Service Workers, and permissions are still cleared). |
 | `IPEWRIGHT_AUDIT_LEAKS` | `off` | Set `warn` (or `1`) to log residual cookies, pages, workers, service workers, interceptors, init scripts, or bindings after reset. Set `strict` to throw an error on any finding. |
 | `IPEWRIGHT_FAST_POLLING` | `off` | Set `1` to use a tighter polling backoff (`[10, 20, 40, 80, 150]` ms instead of `[20, 50, 100, 100, 500]` ms). |
 | `IPEWRIGHT_POLL_BACKOFF` | *(unset)* | Custom comma-separated polling backoff in ms (e.g. `10,25,50,100`). |

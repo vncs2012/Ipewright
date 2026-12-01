@@ -1,0 +1,20 @@
+{
+  "reactiveWait": {
+    "runs": 10,
+    "meanOvershootMs": 3.58,
+    "minOvershootMs": 2.41,
+    "maxOvershootMs": 9.06
+  },
+  "httpCacheCleared": {
+    "keepHttpCache": false,
+    "iterations": 30,
+    "totalMs": 637.93,
+    "meanMs": 21.26
+  },
+  "httpCacheKept": {
+    "keepHttpCache": true,
+    "iterations": 30,
+    "totalMs": 538.22,
+    "meanMs": 17.94
+  }
+}

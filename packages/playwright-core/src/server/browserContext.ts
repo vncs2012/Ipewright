@@ -120,6 +120,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   private _playwrightBindingExposed?: Promise<void>;
   readonly dialogManager: DialogManager;
   readonly reuseState = new ContextReuseState();
+  private _prewarmedPage: Page | undefined;
   private _consoleApiExposed = false;
 
   constructor(browser: Browser, options: types.BrowserContextOptions, browserContextId: string | undefined) {
@@ -309,7 +310,11 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   pages(): Page[] {
-    return this.possiblyUninitializedPages().filter(page => page.initializedOrUndefined());
+    return this.possiblyUninitializedPages().filter(page => page !== this._prewarmedPage && page.initializedOrUndefined());
+  }
+
+  setPrewarmedPage(page: Page | undefined) {
+    this._prewarmedPage = page;
   }
 
   // BrowserContext methods.
@@ -612,6 +617,14 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   async newPage(progress: Progress, forStorageState?: boolean): Promise<Page> {
+    if (!forStorageState && this._prewarmedPage) {
+      const prewarmed = this._prewarmedPage;
+      this._prewarmedPage = undefined;
+      if (!prewarmed.isClosed()) {
+        this.emit(BrowserContext.Events.Page, prewarmed);
+        return prewarmed;
+      }
+    }
     let page: Page | undefined;
     try {
       this._creatingStorageStatePage = !!forStorageState;

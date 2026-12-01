@@ -373,6 +373,27 @@ export class InjectedScript {
     return getAllElementsMatchingExpectAriaTemplate(document.documentElement, template);
   }
 
+  waitForDomMutation(timeoutMs: number): Promise<void> {
+    return new Promise(resolve => {
+      let settled = false;
+      let observer: MutationObserver | undefined;
+      const done = () => {
+        if (settled)
+          return;
+        settled = true;
+        observer?.disconnect();
+        this.utils.builtins.clearTimeout(timer);
+        resolve();
+      };
+      const timer = this.utils.builtins.setTimeout(done, timeoutMs);
+      const root = this.document.documentElement || this.document;
+      if (root && typeof MutationObserver === 'function') {
+        observer = new MutationObserver(() => done());
+        observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+      }
+    });
+  }
+
   querySelectorAll(selector: ParsedSelector, root: Node): Element[] {
     if (selector.capture !== undefined) {
       if (selector.parts.some(part => part.name === 'nth'))

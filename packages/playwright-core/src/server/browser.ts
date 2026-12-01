@@ -114,9 +114,12 @@ export abstract class Browser extends SdkObject {
     const poolConfig = this._contextPool.config();
     if (poolConfig.poolNewContext && canPoolContextOptions(options)) {
       const hash = BrowserContext.reusableContextHash(options as channels.BrowserNewContextForReuseParams);
-      const pooled = await this._contextPool.take(progress, hash, false /* withPage */);
-      this._contextPool.prewarm(hash, options, false /* withPage */);
+      const pooled = await this._contextPool.take(progress, hash, true /* withPage */);
+      this._contextPool.prewarm(hash, options, true /* withPage */);
       if (pooled) {
+        const standbyPage = pooled.pages()[0];
+        if (standbyPage)
+          pooled.setPrewarmedPage(standbyPage);
         this.emit(Browser.Events.Context, pooled);
         return pooled;
       }
