@@ -19,6 +19,7 @@ import fs from 'fs';
 import { makeSocketPath } from '@utils/fileUtils';
 import { createGuid } from '@utils/crypto';
 import { BrowserContext, validateBrowserContextOptions } from './browserContext';
+import { ContextPool, canPoolContextOptions } from './contextPool';
 import { Download } from './download';
 import { SdkObject } from './instrumentation';
 import { Page } from './page';
@@ -83,7 +84,8 @@ export abstract class Browser extends SdkObject {
   private _downloads = new Map<string, Download>();
   _defaultContext: BrowserContext | null = null;
   private _startedClosing = false;
-  private _contextForReuse: { context: BrowserContext, hash: string } | undefined;
+  private _contextForReuse: { context: BrowserContext, hash: string, params: channels.BrowserNewContextForReuseParams } | undefined;
+  readonly _contextPool: ContextPool;
   _closeReason: string | undefined;
   _isBrowserCollocatedWithServer: boolean = true;
   private _server: BrowserServer;
@@ -94,6 +96,7 @@ export abstract class Browser extends SdkObject {
     this.options = options;
     this.instrumentation.onBrowserOpen(this);
     this._server = new BrowserServer(this);
+    this._contextPool = new ContextPool(this);
   }
 
   abstract doCreateNewContext(options: types.BrowserContextOptions): Promise<BrowserContext>;
@@ -108,6 +111,16 @@ export abstract class Browser extends SdkObject {
 
   async newContext(progress: Progress, options: types.BrowserContextOptions): Promise<BrowserContext> {
     validateBrowserContextOptions(options, this.options);
+    const poolConfig = this._contextPool.config();
+    if (poolConfig.poolNewContext && canPoolContextOptions(options)) {
+      const hash = BrowserContext.reusableContextHash(options as channels.BrowserNewContextForReuseParams);
+      const pooled = await this._contextPool.take(progress, hash, false /* withPage */);
+      this._contextPool.prewarm(hash, options, false /* withPage */);
+      if (pooled) {
+        this.emit(Browser.Events.Context, pooled);
+        return pooled;
+      }
+    }
     let clientCertificatesProxy: ClientCertificatesProxy | undefined;
     let context: BrowserContext | undefined;
     try {
@@ -132,13 +145,42 @@ export abstract class Browser extends SdkObject {
   async newContextForReuse(progress: Progress, params: channels.BrowserNewContextForReuseParams): Promise<BrowserContext> {
     const hash = BrowserContext.reusableContextHash(params);
     if (!this._contextForReuse || hash !== this._contextForReuse.hash || !this._contextForReuse.context.canResetForReuse()) {
-      if (this._contextForReuse)
-        await this._contextForReuse.context.close(progress, { reason: 'Context reused' });
-      this._contextForReuse = { context: await this.newContext(progress, params), hash };
+      const hadPreviousContext = Boolean(this._contextForReuse);
+      const replacedTainted = Boolean(this._contextForReuse && hash === this._contextForReuse.hash && !this._contextForReuse.context.canResetForReuse());
+      if (this._contextForReuse) {
+        const oldContext = this._contextForReuse.context;
+        this._contextForReuse = undefined;
+        if (replacedTainted)
+          oldContext.close(nullProgress, { reason: 'Tainted context discarded' }).catch(() => {});
+        else
+          await oldContext.close(progress, { reason: 'Context reused' });
+      }
+      const needReadyPage = hadPreviousContext && replacedTainted;
+      let context = await this._contextPool.take(progress, hash, needReadyPage);
+      if (context) {
+        this.emit(Browser.Events.Context, context);
+      } else {
+        context = await this.newContext(progress, params);
+        if (needReadyPage)
+          await context.newPage(progress);
+      }
+      this._contextForReuse = { context, hash, params: { ...params } };
+      this._contextPool.prewarm(hash, params, true /* withPage */);
       return this._contextForReuse.context;
     }
     await this._contextForReuse.context.resetForReuse(progress, params);
+    this._contextPool.prewarm(hash, params, true /* withPage */);
     return this._contextForReuse.context;
+  }
+
+  onDisconnectedFromReusedContext() {
+    if (!this._contextForReuse)
+      return;
+    const { context, hash, params } = this._contextForReuse;
+    if (!context.canResetForReuse()) {
+      context.close(nullProgress, { reason: 'Tainted context discarded' }).catch(() => {});
+      this._contextPool.prewarm(hash, params, true /* withPage */);
+    }
   }
 
   contextForReuse() {
@@ -174,6 +216,7 @@ export abstract class Browser extends SdkObject {
   }
 
   protected didClose() {
+    this._contextPool.dispose().catch(() => {});
     for (const context of this.contexts())
       context.browserClosed();
     if (this._defaultContext)

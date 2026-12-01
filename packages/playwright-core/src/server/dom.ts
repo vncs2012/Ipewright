@@ -59,6 +59,16 @@ export function isNonRecoverableDOMError(error: Error) {
   return error instanceof NonRecoverableDOMError;
 }
 
+function getStableRafCount(defaultCount: number): number {
+  const raw = process.env.IPEWRIGHT_STABLE_RAF_COUNT;
+  if (raw !== undefined && raw !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0)
+      return Math.floor(parsed);
+  }
+  return defaultCount;
+}
+
 export class FrameExecutionContext extends js.ExecutionContext {
   readonly frame: frames.Frame;
   private _injectedScriptPromise?: Promise<js.JSHandle>;
@@ -104,7 +114,7 @@ export class FrameExecutionContext extends js.ExecutionContext {
         sdkLanguage,
         frameSeq: this.frame.seq,
         testIdAttributeName: selectorsRegistry.testIdAttributeName(),
-        stableRafCount: this.frame._page.delegate.rafCountForStablePosition(),
+        stableRafCount: getStableRafCount(this.frame._page.delegate.rafCountForStablePosition()),
         browserName: this.frame._page.browserContext._browser.options.name,
         shouldPrependErrorPrefix: this.delegate.shouldPrependErrorPrefix(),
         isUtilityWorld: this.world === 'utility',

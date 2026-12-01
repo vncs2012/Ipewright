@@ -474,11 +474,18 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
     const testInfo = testInfoPublic as TestInfoImpl;
     const show = typeof video === 'string' ? undefined : video.show;
     attachConnectedHeaderIfNeeded(testInfo, browserImpl);
-    if (!_reuseContext) {
+    const useReusedContext = _reuseContext && testInfo.retry === 0;
+    if (!useReusedContext) {
       const { context, close } = await _contextFactory();
       await installScreencastTitleUpdater(testInfo, context, show?.test);
       await use(context);
       await close();
+      if (_reuseContext && testInfo.retry > 0 && testInfo.status === testInfo.expectedStatus) {
+        testInfo.annotations.push({
+          type: 'warning',
+          description: 'Test passed only on retry with a fresh isolated BrowserContext. Possible state leak in recycled context.',
+        });
+      }
       return;
     }
 
@@ -489,8 +496,8 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
     await browserImpl._wrapApiCall(() => browserImpl._disconnectFromReusedContext(closeReason), { internal: true });
   },
 
-  page: async ({ context, _reuseContext }, use) => {
-    if (!_reuseContext) {
+  page: async ({ context, _reuseContext }, use, testInfo) => {
+    if (!_reuseContext || testInfo.retry > 0) {
       await use(await context.newPage());
       return;
     }

@@ -20,6 +20,7 @@ import fs from 'fs';
 import { rewriteErrorMessage } from '@utils/stackTrace';
 import { debugMode, isUnderTest } from '@utils/debug';
 import { Clock } from './clock';
+import { ContextReuseState, auditContextAfterReset } from './contextReuse';
 import { Credentials } from './credentials';
 import { Debugger } from './debugger';
 import { DialogManager } from './dialog';
@@ -118,6 +119,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   _clientCertificatesProxy: ClientCertificatesProxy | undefined;
   private _playwrightBindingExposed?: Promise<void>;
   readonly dialogManager: DialogManager;
+  readonly reuseState = new ContextReuseState();
   private _consoleApiExposed = false;
 
   constructor(browser: Browser, options: types.BrowserContextOptions, browserContextId: string | undefined) {
@@ -175,6 +177,8 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
 
     if (this._options.permissions)
       await this.grantPermissions(this._options.permissions);
+
+    this.reuseState.markInitialized(Boolean(this._options.proxy), this.initScripts.length);
   }
 
   debugger(): Debugger {
@@ -198,7 +202,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   canResetForReuse(): boolean {
     if (this._closedStatus !== 'open')
       return false;
-    return true;
+    return this.reuseState.canResetForReuse();
   }
 
   static reusableContextHash(params: channels.BrowserNewContextForReuseParams): string {
@@ -216,6 +220,10 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
     for (const key of paramsThatAllowContextReuse)
       delete paramsCopy[key];
     return JSON.stringify(paramsCopy);
+  }
+
+  protected async doResetForReuse(_progress: Progress, _visitedOrigins: Set<string>): Promise<boolean> {
+    return false;
   }
 
   async resetForReuse(progress: Progress, params: channels.BrowserNewContextForReuseParams | null) {
@@ -239,18 +247,45 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
       page = undefined;
     }
 
+    // Remove any residual context-level request interceptors.
+    if (this.requestInterceptors.length > 0) {
+      const interceptors = [...this.requestInterceptors];
+      for (const interceptor of interceptors)
+        await progress.race(this.removeRequestInterceptor(interceptor));
+    }
+
     // Navigate to about:blank first to ensure no page scripts are running after this point.
+    const visitedOrigins = new Set<string>([...this._origins, ...this.reuseState.consumeVisitedOrigins()]);
+    if (!page && visitedOrigins.size > 0)
+      page = await this.newPage(progress);
     await page?.mainFrame().gotoImpl(progress, 'about:blank', {});
+
+    const deepResetHandled = await this.doResetForReuse(progress, visitedOrigins);
 
     // Note: we only need to reset properties from the "paramsThatAllowContextReuse" list.
     // All other properties force a new context.
     await this.clock.uninstall(progress);
-    await progress.race(this.setUserAgent(this._options.userAgent));
-    await progress.race(this.doUpdateDefaultEmulatedMedia());
-    await progress.race(this.doUpdateDefaultViewport());
-    await this.setStorageState(progress, this._options.storageState, 'resetForReuse');
+    await progress.race(Promise.all([
+      this.setUserAgent(this._options.userAgent),
+      this.doUpdateDefaultEmulatedMedia(),
+      this.doUpdateDefaultViewport(),
+    ]));
+
+    if (deepResetHandled) {
+      this._origins.clear();
+      const storageState = this._options.storageState;
+      const hasStorageToRestore = Boolean(storageState && (storageState.cookies?.length || storageState.origins?.length || storageState.credentials?.length));
+      if (hasStorageToRestore)
+        await this.setStorageState(progress, storageState, 'initial');
+      else
+        await this.credentials.dispose(progress);
+    } else {
+      await this.setStorageState(progress, this._options.storageState, 'resetForReuse');
+    }
 
     await page?.resetForReuse(progress);
+    this.reuseState.recordReuse();
+    await auditContextAfterReset(progress, this);
   }
 
   browserClosed() {
@@ -358,6 +393,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   async exposeBinding(progress: Progress, name: string, playwrightBinding: frames.FunctionWithSource, forClient?: unknown, noGlobal?: boolean): Promise<PageBinding> {
+    this.reuseState.markTainted('exposeBinding');
     if (this._pageBindings.has(name))
       throw new Error(`Function "${name}" has been already registered`);
     for (const page of this.pages()) {
@@ -388,6 +424,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   async grantPermissions(permissions: string[], origin?: string) {
+    this.reuseState.markTainted('permissions');
     let resolvedOrigin = '*';
     if (origin) {
       const url = new URL(origin);
@@ -406,6 +443,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   async setExtraHTTPHeaders(progress: Progress, headers: types.HeadersArray) {
+    this.reuseState.markTainted('extraHTTPHeaders');
     const oldHeaders = this._options.extraHTTPHeaders;
     this._options.extraHTTPHeaders = headers;
     try {
@@ -419,6 +457,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
   }
 
   async setOffline(progress: Progress, offline: boolean) {
+    this.reuseState.markTainted('offline');
     const oldOffline = this._options.offline;
     this._options.offline = offline;
     try {

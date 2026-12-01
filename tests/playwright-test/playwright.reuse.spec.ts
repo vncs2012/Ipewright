@@ -553,3 +553,34 @@ test('should survive serial mode with tracing and reuse', async ({ runInlineTest
   expect(fs.existsSync(testInfo.outputPath('test-results', 'reuse-one', 'trace.zip'))).toBe(true);
   expect(fs.existsSync(testInfo.outputPath('test-results', 'reuse-two', 'trace.zip'))).toBe(true);
 });
+
+test('should use fresh isolated context on retry and warn when passing only on retry', async ({ runInlineTest }) => {
+  const result = await runInlineTest(withReuseContext({
+    'playwright.config.ts': `
+      import { defineConfig } from '@playwright/test';
+      export default defineConfig({ retries: 1, use: { reuseContext: true } });
+    `,
+    'reuse.spec.ts': `
+      import { test, expect } from '@playwright/test';
+      let firstAttemptContextGuid;
+
+      test('flaky on recycled context', async ({ context, page }, testInfo) => {
+        if (testInfo.retry === 0) {
+          firstAttemptContextGuid = (context as any)._guid;
+          expect(1).toBe(2);
+        }
+        expect((context as any)._guid).not.toBe(firstAttemptContextGuid);
+        await page.setContent('<div>isolated</div>');
+        await expect(page.locator('div')).toHaveText('isolated');
+      });
+    `,
+  }), { workers: 1 });
+
+  expect(result.exitCode).toBe(0);
+  expect(result.flaky).toBe(1);
+  const testResult = result.report.suites[0].specs[0].tests[0];
+  const retryResult = testResult.results[1];
+  expect(retryResult.status).toBe('passed');
+  const warning = testResult.annotations.find((a: any) => a.type === 'warning');
+  expect(warning?.description).toContain('fresh isolated BrowserContext');
+});

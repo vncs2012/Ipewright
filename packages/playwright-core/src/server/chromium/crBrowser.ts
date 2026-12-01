@@ -38,6 +38,7 @@ import type { CDPSession, CRSession } from './crConnection';
 import type { CRDevTools } from './crDevTools';
 import type { Protocol } from './protocol';
 import type { BrowserOptions } from '../browser';
+import type { Progress } from '../progress';
 import type { SdkObject } from '../instrumentation';
 import type * as channels from '../channels';
 
@@ -523,9 +524,52 @@ export class CRBrowserContext extends BrowserContext<CREventsMap> {
 
   async setGeolocation(geolocation?: types.Geolocation): Promise<void> {
     verifyGeolocation(geolocation);
+    this.reuseState.markTainted('geolocation');
     this._options.geolocation = geolocation;
     for (const page of this.pages())
       await (page.delegate as CRPage).updateGeolocation();
+  }
+
+  protected override async doResetForReuse(progress: Progress, visitedOrigins: Set<string>): Promise<boolean> {
+    const tasks: Promise<any>[] = [
+      this.clearCache(),
+      this.doClearCookies(),
+      this.clearPermissions(),
+    ];
+
+    const page = this.pages()[0];
+    const crPage = page ? (page.delegate as CRPage) : undefined;
+    const cdpSession = crPage?._mainFrameSession?._client;
+
+    if (cdpSession && visitedOrigins.size > 0) {
+      for (const origin of visitedOrigins) {
+        tasks.push(cdpSession.send('Storage.clearDataForOrigin', {
+          origin,
+          storageTypes: 'all',
+        }).catch(() => {}));
+      }
+    }
+
+    const activeServiceWorkers = this.serviceWorkers();
+    if (cdpSession && activeServiceWorkers.length > 0) {
+      tasks.push((async () => {
+        await cdpSession.send('ServiceWorker.enable').catch(() => {});
+        const swOrigins = new Set<string>(visitedOrigins);
+        for (const sw of activeServiceWorkers) {
+          try {
+            swOrigins.add(new URL(sw.url).origin);
+          } catch {}
+        }
+        await Promise.all([
+          ...[...swOrigins].map(origin => cdpSession.send('ServiceWorker.unregister', { scopeURL: `${origin}/` }).catch(() => {})),
+          cdpSession.send('ServiceWorker.stopAllWorkers').catch(() => {}),
+        ]);
+        await cdpSession.send('ServiceWorker.disable').catch(() => {});
+      })());
+    }
+
+    await progress.race(Promise.all(tasks));
+    return true;
   }
 
   async doUpdateExtraHTTPHeaders(): Promise<void> {

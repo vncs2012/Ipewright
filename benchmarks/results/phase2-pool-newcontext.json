@@ -1,0 +1,56 @@
+{
+  "timestamp": "2026-12-01T14:40:28.821Z",
+  "nodeVersion": "v24.18.0",
+  "browserVersion": "159.0.8154.33",
+  "browserLaunchMs": 66.62,
+  "iterations": 50,
+  "freshContexts": {
+    "count": 50,
+    "totalMs": 2641.97,
+    "meanMs": 52.84,
+    "p50Ms": 53.8,
+    "p95Ms": 61.87,
+    "minMs": 39.37,
+    "maxMs": 82.44,
+    "rssStartMb": 123.5,
+    "rssEndMb": 140
+  },
+  "reusedContexts": {
+    "count": 50,
+    "totalMs": 1654.35,
+    "meanMs": 33.09,
+    "p50Ms": 34.74,
+    "p95Ms": 48,
+    "minMs": 15.39,
+    "maxMs": 50.62,
+    "rssStartMb": 140,
+    "rssEndMb": 143.1
+  },
+  "reuseLeaks": {
+    "cookie": "",
+    "localStorage": null,
+    "sessionStorage": null,
+    "initScriptLeaked": false,
+    "geolocationPermission": "prompt"
+  },
+  "largeDomLocators": {
+    "getByRoleNamed": {
+      "count": 20,
+      "totalMs": 822.71,
+      "meanMs": 41.14,
+      "p50Ms": 27.03,
+      "p95Ms": 315.5,
+      "minMs": 20.7,
+      "maxMs": 315.5
+    },
+    "getByRoleCount": {
+      "count": 20,
+      "totalMs": 424.2,
+      "meanMs": 21.21,
+      "p50Ms": 20.92,
+      "p95Ms": 30.01,
+      "minMs": 14.69,
+      "maxMs": 30.01
+    }
+  }
+}

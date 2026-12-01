@@ -278,6 +278,71 @@ function hasPresentationConflictResolution(element: Element, role: string | null
   return hasGlobalAriaAttribute(element, role) || isFocusable(element);
 }
 
+const kImplicitTagsByRole: Record<string, Set<string>> = {
+  'article': new Set(['ARTICLE']),
+  'banner': new Set(['HEADER']),
+  'blockquote': new Set(['BLOCKQUOTE']),
+  'button': new Set(['BUTTON', 'INPUT']),
+  'caption': new Set(['CAPTION']),
+  'cell': new Set(['TD']),
+  'checkbox': new Set(['INPUT']),
+  'code': new Set(['CODE']),
+  'columnheader': new Set(['TH']),
+  'combobox': new Set(['INPUT', 'SELECT']),
+  'complementary': new Set(['ASIDE']),
+  'contentinfo': new Set(['FOOTER']),
+  'definition': new Set(['DD']),
+  'deletion': new Set(['DEL']),
+  'dialog': new Set(['DIALOG']),
+  'document': new Set(['HTML']),
+  'emphasis': new Set(['EM']),
+  'figure': new Set(['FIGURE']),
+  'form': new Set(['FORM']),
+  'gridcell': new Set(['TD']),
+  'group': new Set(['DETAILS', 'FIELDSET', 'OPTGROUP']),
+  'heading': new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']),
+  'img': new Set(['IMG', 'SVG']),
+  'insertion': new Set(['INS']),
+  'link': new Set(['A', 'AREA']),
+  'list': new Set(['MENU', 'OL', 'UL']),
+  'listbox': new Set(['DATALIST', 'SELECT']),
+  'listitem': new Set(['LI']),
+  'main': new Set(['MAIN']),
+  'mark': new Set(['MARK']),
+  'math': new Set(['MATH']),
+  'meter': new Set(['METER']),
+  'navigation': new Set(['NAV']),
+  'option': new Set(['OPTION']),
+  'paragraph': new Set(['P']),
+  'progressbar': new Set(['PROGRESS']),
+  'radio': new Set(['INPUT']),
+  'region': new Set(['SECTION']),
+  'row': new Set(['TR']),
+  'rowgroup': new Set(['TBODY', 'TFOOT', 'THEAD']),
+  'rowheader': new Set(['TH']),
+  'search': new Set(['SEARCH']),
+  'searchbox': new Set(['INPUT']),
+  'separator': new Set(['HR']),
+  'slider': new Set(['INPUT']),
+  'spinbutton': new Set(['INPUT']),
+  'status': new Set(['OUTPUT']),
+  'strong': new Set(['STRONG']),
+  'subscript': new Set(['SUB']),
+  'superscript': new Set(['SUP']),
+  'table': new Set(['TABLE']),
+  'term': new Set(['DFN', 'DT']),
+  'textbox': new Set(['INPUT', 'TEXTAREA']),
+  'time': new Set(['TIME']),
+};
+
+const kEmptyTagSet = new Set<string>();
+
+export function getCandidateTagsForRole(role: string): Set<string> | null {
+  if (role === 'none' || role === 'presentation' || role === 'generic')
+    return null;
+  return kImplicitTagsByRole[role] || kEmptyTagSet;
+}
+
 export function getAriaRole(element: Element): AriaRole | null {
   const cached = cacheAriaRole?.get(element);
   if (cached !== undefined)
@@ -313,6 +378,8 @@ export function isElementIgnoredForAria(element: Element) {
 // https://www.w3.org/TR/wai-aria-1.2/#aria-hidden
 export function isElementHiddenForAria(element: Element): boolean {
   if (isElementIgnoredForAria(element))
+    return true;
+  if (element.getAttribute('aria-hidden') === 'true')
     return true;
   const style = getElementComputedStyle(element);
   const isSlot = element.nodeName === 'SLOT';

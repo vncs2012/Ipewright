@@ -17,7 +17,7 @@
 import { parseAttributeSelector } from '@isomorphic/selectorParser';
 import { normalizeWhiteSpace } from '@isomorphic/stringUtils';
 
-import { beginAriaCaches, endAriaCaches, getAriaChecked, getAriaDisabled, getAriaExpanded, getAriaLevel, getAriaPressed, getAriaRole, getAriaSelected, getElementAccessibleDescription, getElementAccessibleNameText, isElementHiddenForAria, kAriaCheckedRoles, kAriaExpandedRoles, kAriaLevelRoles, kAriaPressedRoles, kAriaSelectedRoles } from './roleUtils';
+import { beginAriaCaches, endAriaCaches, getAriaChecked, getAriaDisabled, getAriaExpanded, getAriaLevel, getAriaPressed, getAriaRole, getAriaSelected, getCandidateTagsForRole, getElementAccessibleDescription, getElementAccessibleNameText, isElementHiddenForAria, kAriaCheckedRoles, kAriaExpandedRoles, kAriaLevelRoles, kAriaPressedRoles, kAriaSelectedRoles } from './roleUtils';
 import { matchesAttributePart } from './selectorUtils';
 
 import type { AttributeSelectorOperator, AttributeSelectorPart } from '@isomorphic/selectorParser';
@@ -142,7 +142,30 @@ function validateAttributes(attrs: AttributeSelectorPart[], role: string): RoleE
 
 function queryRole(scope: SelectorRoot, options: RoleEngineOptions, internal: boolean): Element[] {
   const result: Element[] = [];
+  const candidateTags = getCandidateTagsForRole(options.role);
+
+  // Pre-normalize name and description options once before scanning the DOM.
+  let namePart: AttributeSelectorPart | undefined;
+  if (options.name !== undefined) {
+    const value = typeof options.name === 'string' ? normalizeWhiteSpace(options.name) : options.name;
+    // internal:role assumes that [name="foo"i] also means substring.
+    const op = (internal && !options.nameExact && options.nameOp === '=') ? '*=' : (options.nameOp || '=');
+    namePart = { name: '', jsonPath: [], op, value, caseSensitive: !!options.nameExact };
+  }
+  let descriptionPart: AttributeSelectorPart | undefined;
+  if (options.description !== undefined) {
+    const value = typeof options.description === 'string' ? normalizeWhiteSpace(options.description) : options.description;
+    // internal:role assumes that [description="foo"i] also means substring.
+    const op = (internal && !options.descriptionExact && options.descriptionOp === '=') ? '*=' : (options.descriptionOp || '=');
+    descriptionPart = { name: '', jsonPath: [], op, value, caseSensitive: !!options.descriptionExact };
+  }
+
   const match = (element: Element) => {
+    if (candidateTags !== null) {
+      const tag = element.tagName;
+      if (!candidateTags.has(tag) && !element.hasAttribute('role') && !candidateTags.has(tag.toUpperCase()))
+        return;
+    }
     if (getAriaRole(element) !== options.role)
       return;
     if (options.selected !== undefined && getAriaSelected(element) !== options.selected)
@@ -162,26 +185,16 @@ function queryRole(scope: SelectorRoot, options: RoleEngineOptions, internal: bo
       if (isHidden)
         return;
     }
-    if (options.name !== undefined) {
+    if (namePart) {
       // Always normalize whitespace in the accessible name.
       const accessibleName = normalizeWhiteSpace(getElementAccessibleNameText(element, !!options.includeHidden));
-      if (typeof options.name === 'string')
-        options.name = normalizeWhiteSpace(options.name);
-      // internal:role assumes that [name="foo"i] also means substring.
-      if (internal && !options.nameExact && options.nameOp === '=')
-        options.nameOp = '*=';
-      if (!matchesAttributePart(accessibleName, { name: '', jsonPath: [], op: options.nameOp || '=', value: options.name, caseSensitive: !!options.nameExact }))
+      if (!matchesAttributePart(accessibleName, namePart))
         return;
     }
-    if (options.description !== undefined) {
+    if (descriptionPart) {
       // Always normalize whitespace in the accessible description.
       const accessibleDescription = normalizeWhiteSpace(getElementAccessibleDescription(element, !!options.includeHidden).text);
-      if (typeof options.description === 'string')
-        options.description = normalizeWhiteSpace(options.description);
-      // internal:role assumes that [description="foo"i] also means substring.
-      if (internal && !options.descriptionExact && options.descriptionOp === '=')
-        options.descriptionOp = '*=';
-      if (!matchesAttributePart(accessibleDescription, { name: '', jsonPath: [], op: options.descriptionOp || '=', value: options.description, caseSensitive: !!options.descriptionExact }))
+      if (!matchesAttributePart(accessibleDescription, descriptionPart))
         return;
     }
     result.push(element);

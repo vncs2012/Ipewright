@@ -91,6 +91,7 @@ export class BrowserDispatcher extends Dispatcher<Browser, channels.BrowserChann
       await progress.race(contextDispatcher.stopPendingOperations(new Error(params.reason)));
       contextDispatcher._dispose();
     }
+    this._object.onDisconnectedFromReusedContext();
   }
 
   async close(params: channels.BrowserCloseParams, progress: Progress): Promise<void> {

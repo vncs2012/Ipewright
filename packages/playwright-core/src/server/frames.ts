@@ -238,6 +238,7 @@ export class FrameManager {
     const previousUrl = frame._url;
     frame._url = url;
     frame._name = name;
+    this._page.browserContext.reuseState.recordOrigin(url);
 
     let keepPending: DocumentInfo | undefined;
     const pendingDocument = frame.pendingDocument();
@@ -1139,7 +1140,7 @@ export class Frame extends SdkObject<FrameEventMap> {
   }
 
   async retryWithProgressAndBackoff<R>(progress: Progress, action: (progress: Progress, continuePolling: symbol) => Promise<R | symbol>): Promise<R> {
-    const backoffScale = [20, 50, 100, 100, 500];
+    const backoffScale = getPollBackoffScale();
     if (progress.timeout) {
       // For small timeouts, cap the large backoff values to produce meaningul retries.
       while (backoffScale.length && backoffScale[backoffScale.length - 1] > progress.timeout / 5)
@@ -1933,4 +1934,16 @@ function renderUnexpectedValue(expression: string, received: any): string {
   if (expression === 'to.match.aria')
     return received ? received.raw : received;
   return received;
+}
+
+function getPollBackoffScale(): number[] {
+  const custom = process.env.IPEWRIGHT_POLL_BACKOFF;
+  if (custom) {
+    const parsed = custom.split(',').map(v => Number(v.trim())).filter(v => Number.isFinite(v) && v > 0);
+    if (parsed.length > 0)
+      return parsed;
+  }
+  if (process.env.IPEWRIGHT_FAST_POLLING === '1' || process.env.IPEWRIGHT_FAST_POLLING === 'true')
+    return [10, 20, 40, 80, 150];
+  return [20, 50, 100, 100, 500];
 }

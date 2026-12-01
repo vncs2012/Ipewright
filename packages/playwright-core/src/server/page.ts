@@ -187,6 +187,10 @@ export class Page extends SdkObject<PageEventMap> {
   readonly highlightController: HighlightController;
   readonly frameManager: frames.FrameManager;
   private _workers = new Map<string, Worker>();
+
+  activeWorkersCount(): number {
+    return this._workers.size;
+  }
   readonly pdf: ((options: channels.PagePdfParams) => Promise<Buffer>) | undefined;
   readonly coverage: any;
   readonly requestInterceptors: network.RouteHandler[] = [];
@@ -275,8 +279,9 @@ export class Page extends SdkObject<PageEventMap> {
   }
 
   async resetForReuse(progress: Progress) {
-    // Re-navigate once init scripts are gone.
-    await this.mainFrame().gotoImpl(progress, 'about:blank', {});
+    // Re-navigate only if the page is not already on about:blank.
+    if (this.mainFrame().url() !== 'about:blank')
+      await this.mainFrame().gotoImpl(progress, 'about:blank', {});
 
     this._emulatedSize = undefined;
     this._emulatedMedia = {};
@@ -350,6 +355,7 @@ export class Page extends SdkObject<PageEventMap> {
   }
 
   async exposeBinding(progress: Progress, name: string, playwrightBinding: frames.FunctionWithSource, noGlobal?: boolean): Promise<PageBinding> {
+    this.browserContext.reuseState.markTainted('page.exposeBinding');
     if (this._pageBindings.has(name))
       throw new Error(`Function "${name}" has been already registered`);
     if (this.browserContext._pageBindings.has(name))
