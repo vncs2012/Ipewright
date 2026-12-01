@@ -231,9 +231,13 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
     await this.tracing.resetForReuse(progress);
     await this.fetchRequest.tracing().resetForReuse(progress);
 
+    let hasContextParamUpdates = false;
     if (params) {
-      for (const key of paramsThatAllowContextReuse)
+      for (const key of paramsThatAllowContextReuse) {
+        if ((this._options as any)[key] !== params[key])
+          hasContextParamUpdates = true;
         (this._options as any)[key] = params[key];
+      }
       if (params.testIdAttributeName)
         this.selectors().setTestIdAttributeName(params.testIdAttributeName);
     }
@@ -284,7 +288,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
       await this.setStorageState(progress, this._options.storageState, 'resetForReuse');
     }
 
-    await page?.resetForReuse(progress);
+    await page?.resetForReuse(progress, hasContextParamUpdates);
     this.reuseState.recordReuse();
     await auditContextAfterReset(progress, this);
   }

@@ -278,19 +278,26 @@ export class Page extends SdkObject<PageEventMap> {
     this.browserContext.emit(event, ...args as any);
   }
 
-  async resetForReuse(progress: Progress) {
+  async resetForReuse(progress: Progress, hasContextParamUpdates = true) {
     // Re-navigate only if the page is not already on about:blank.
     if (this.mainFrame().url() !== 'about:blank')
       await this.mainFrame().gotoImpl(progress, 'about:blank', {});
 
-    this._emulatedSize = undefined;
-    this._emulatedMedia = {};
-    this._extraHTTPHeaders = undefined;
-    await progress.race(Promise.all([
-      this.delegate.updateEmulatedViewportSize(),
-      this.delegate.updateEmulateMedia(),
-      this.delegate.updateExtraHTTPHeaders(),
-    ]));
+    const resetTasks: Promise<any>[] = [];
+    if (this._emulatedSize !== undefined || hasContextParamUpdates) {
+      this._emulatedSize = undefined;
+      resetTasks.push(this.delegate.updateEmulatedViewportSize());
+    }
+    if (Object.keys(this._emulatedMedia).length > 0 || hasContextParamUpdates) {
+      this._emulatedMedia = {};
+      resetTasks.push(this.delegate.updateEmulateMedia());
+    }
+    if (this._extraHTTPHeaders !== undefined) {
+      this._extraHTTPHeaders = undefined;
+      resetTasks.push(this.delegate.updateExtraHTTPHeaders());
+    }
+    if (resetTasks.length > 0)
+      await progress.race(Promise.all(resetTasks));
 
     await this.delegate.resetForReuse(progress);
   }

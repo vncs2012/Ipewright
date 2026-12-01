@@ -17,6 +17,7 @@ All options have safe defaults and preserve standard Playwright behavior when un
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `IPEWRIGHT_REUSE_CONTEXT` | `off` | Set `1` to enable context reuse in `playwright-test` (equivalent to `PW_TEST_REUSE_CONTEXT=1`). |
 | `IPEWRIGHT_CONTEXT_MAX_REUSES` | `50` | Maximum number of reuses per `BrowserContext` before discarding and replacing it. |
 | `IPEWRIGHT_CONTEXT_MAX_AGE_MS` | `300000` (5 min) | Maximum lifetime (TTL) of a reused or pooled `BrowserContext`. |
 | `IPEWRIGHT_CONTEXT_POOL_SIZE` | `1` (Chromium), `0` (others) | Number of standby pre-warmed contexts per `Browser`. Set `0` to disable prewarming. |

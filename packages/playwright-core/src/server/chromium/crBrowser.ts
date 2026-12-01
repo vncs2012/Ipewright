@@ -43,6 +43,20 @@ import type { Progress } from '../progress';
 import type { SdkObject } from '../instrumentation';
 import type * as channels from '../channels';
 
+const kMutableOriginStorageTypes = [
+  'appcache',
+  'cookies',
+  'file_systems',
+  'indexeddb',
+  'local_storage',
+  'websql',
+  'service_workers',
+  'cache_storage',
+  'interest_groups',
+  'shared_storage',
+  'storage_buckets',
+].join(',');
+
 export class CRBrowser extends Browser {
   readonly _connection: CRConnection;
   _session: CRSession;
@@ -548,7 +562,7 @@ export class CRBrowserContext extends BrowserContext<CREventsMap> {
       for (const origin of visitedOrigins) {
         tasks.push(cdpSession.send('Storage.clearDataForOrigin', {
           origin,
-          storageTypes: 'all',
+          storageTypes: kMutableOriginStorageTypes,
         }).catch(() => {}));
       }
     }
