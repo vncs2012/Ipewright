@@ -83,6 +83,7 @@ export type InjectedScriptOptions = {
   // For strict error and codegen
   testIdAttributeName: string;
   stableRafCount: number;
+  smartStability?: boolean;
   browserName: string;
   shouldPrependErrorPrefix?: boolean;
   isUtilityWorld?: boolean;
@@ -93,6 +94,7 @@ export class InjectedScript {
   private _engines: Map<string, SelectorEngine>;
   readonly _evaluator: SelectorEvaluatorImpl;
   private _stableRafCount: number;
+  private _smartStability: boolean;
   private _browserName: string;
   private _shouldPrependErrorPrefix: boolean;
   private _isUtilityWorld: boolean;
@@ -249,6 +251,7 @@ export class InjectedScript {
       this._engines.set(name, this.eval(source));
 
     this._stableRafCount = options.stableRafCount;
+    this._smartStability = !!options.smartStability;
     this._browserName = options.browserName;
     this._shouldPrependErrorPrefix = !!options.shouldPrependErrorPrefix;
     this._isUtilityWorld = !!options.isUtilityWorld;
@@ -735,7 +738,35 @@ export class InjectedScript {
     }
   }
 
+  private _hasRunningAnimations(element: Element): boolean {
+    let current: Element | null = element;
+    while (current) {
+      if (typeof current.getAnimations === 'function') {
+        const animations = current.getAnimations();
+        for (const animation of animations) {
+          if (animation.playState === 'running')
+            return true;
+        }
+      }
+      current = current.parentElement;
+    }
+    return false;
+  }
+
   private async _checkElementIsStable(node: Node): Promise<'error:notconnected' | boolean> {
+    if (this._stableRafCount <= 0) {
+      const element = this.retarget(node, 'no-follow-label');
+      return element ? true : 'error:notconnected';
+    }
+    if (this._smartStability) {
+      const element = this.retarget(node, 'no-follow-label');
+      if (!element)
+        return 'error:notconnected';
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && !this._hasRunningAnimations(element))
+        return true;
+    }
+
     const continuePolling = Symbol('continuePolling');
     let lastRect: { x: number, y: number, width: number, height: number } | undefined;
     let stableRafCounter = 0;

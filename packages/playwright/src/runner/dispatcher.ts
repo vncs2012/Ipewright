@@ -21,6 +21,7 @@ import { ManualPromise } from '@isomorphic/manualPromise';
 import { eventsHelper } from '@utils/eventsHelper';
 
 import { addSuggestedRebaseline } from './rebase';
+import { LptTimingCache, isLptOrderEnabled } from './lptOrder';
 import { WorkerHost } from './workerHost';
 import { ipc, test as testNs } from '../common';
 import { computeRetries } from '../common/retries';
@@ -52,6 +53,7 @@ export class Dispatcher {
 
   private _extraEnvByProjectId: EnvByProjectId = new Map();
   private _producedEnvByProjectId: EnvByProjectId = new Map();
+  private _lptCache: LptTimingCache | undefined;
 
   constructor(testRun: TestRun, options: { ignoreMaxFailures?: boolean } = {}) {
     this._testRun = testRun;
@@ -169,11 +171,14 @@ export class Dispatcher {
     }
 
     // 3. Finally, run some tests in the worker! Or fail all of them because of startup error...
+    const jobStartTime = this._lptCache ? Date.now() : 0;
     if (startError)
       jobDispatcher.onExit(startError);
     else
       jobDispatcher.runInWorker(worker);
     const result = await jobDispatcher.jobResult;
+    if (this._lptCache)
+      this._lptCache.recordDuration(job, Date.now() - jobStartTime);
     this._updateCounterForWorkerHash(job.workerHash, -1);
 
     // 4. When worker encounters error, we stop it and create a new one.
@@ -226,8 +231,9 @@ export class Dispatcher {
 
   async run(testGroups: TestGroup[], extraEnvByProjectId: EnvByProjectId) {
     this._extraEnvByProjectId = extraEnvByProjectId;
-    this._queue = testGroups;
-    for (const group of testGroups)
+    this._lptCache = isLptOrderEnabled() ? new LptTimingCache(this._testRun.config.configDir) : undefined;
+    this._queue = this._lptCache ? this._lptCache.sortGroups(testGroups) : testGroups;
+    for (const group of this._queue)
       this._updateCounterForWorkerHash(group.workerHash, +1);
     this._isStopped = false;
     this._workerSlots = [];
@@ -243,6 +249,7 @@ export class Dispatcher {
     // 3. More jobs are scheduled when the worker becomes free.
     // 4. Wait for all jobs to finish.
     await this._finished;
+    this._lptCache?.flush();
   }
 
   _createWorker(testGroup: TestGroup, parallelIndex: number, loaderData: ipc.SerializedConfig) {

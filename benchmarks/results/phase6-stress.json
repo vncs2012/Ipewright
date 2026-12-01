@@ -1,0 +1,44 @@
+{
+  "iterations": 200,
+  "taintedRuns": 13,
+  "leakCount": 0,
+  "strictAuditPassed": true,
+  "totalMs": 6508.61,
+  "meanMsPerTest": 32.54,
+  "rssTimeline": [
+    {
+      "iter": 0,
+      "rssMb": 117.2
+    },
+    {
+      "iter": 50,
+      "rssMb": 140.1
+    },
+    {
+      "iter": 100,
+      "rssMb": 141.7
+    },
+    {
+      "iter": 150,
+      "rssMb": 143.5
+    },
+    {
+      "iter": 200,
+      "rssMb": 145.2
+    }
+  ],
+  "smartStabilityComparison": {
+    "smartOff": {
+      "smartStability": false,
+      "clicks": 30,
+      "totalMs": 1162.49,
+      "meanMs": 38.75
+    },
+    "smartOn": {
+      "smartStability": true,
+      "clicks": 30,
+      "totalMs": 311.65,
+      "meanMs": 10.39
+    }
+  }
+}

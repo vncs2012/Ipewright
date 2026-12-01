@@ -27,6 +27,8 @@ All options have safe defaults and preserve standard Playwright behavior when un
 | `IPEWRIGHT_FAST_POLLING` | `off` | Set `1` to use a tighter polling backoff (`[10, 20, 40, 80, 150]` ms instead of `[20, 50, 100, 100, 500]` ms). |
 | `IPEWRIGHT_POLL_BACKOFF` | *(unset)* | Custom comma-separated polling backoff in ms (e.g. `10,25,50,100`). |
 | `IPEWRIGHT_STABLE_RAF_COUNT` | Browser default (`1` on Chromium) | Number of animation frames to wait for element stability. Set `0` only for static UIs without CSS transitions. |
+| `IPEWRIGHT_SMART_STABILITY` | `off` | Set `1` to skip waiting for extra animation frames when `getAnimations()` reports no active animations on the target element or its ancestors. |
+| `IPEWRIGHT_LPT_ORDER` | `off` | Set `1` to schedule longest-running spec files first across parallel workers using `.ipewright-timing.json`. |
 
 ## Taint Tracking
 

@@ -115,6 +115,7 @@ export class FrameExecutionContext extends js.ExecutionContext {
         frameSeq: this.frame.seq,
         testIdAttributeName: selectorsRegistry.testIdAttributeName(),
         stableRafCount: getStableRafCount(this.frame._page.delegate.rafCountForStablePosition()),
+        smartStability: process.env.IPEWRIGHT_SMART_STABILITY === '1' || process.env.IPEWRIGHT_SMART_STABILITY === 'true',
         browserName: this.frame._page.browserContext._browser.options.name,
         shouldPrependErrorPrefix: this.delegate.shouldPrependErrorPrefix(),
         isUtilityWorld: this.world === 'utility',
