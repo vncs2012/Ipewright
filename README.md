@@ -69,7 +69,7 @@ All numbers below are measured on Linux (Node v24, Chromium 159) against stock P
 ### Install via npm (1 command, no clone or build needed)
 
 ```bash
-npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.1/ipewright-test-0.1.1.tgz
+npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.2/ipewright-test-0.1.2.tgz
 ```
 
 All core Ipewright speed optimizations (`REUSE_CONTEXT`, `CONTEXT_POOL`, `KEEP_HTTP_CACHE`, `SMART_STABILITY`, `LPT_ORDER`, `MutationObserver` wakeup, and `getByRole` pre-filtering) are **enabled by default** — just run `npx playwright test` normally. Set `IPEWRIGHT_STRICT=1` if you ever need stock Playwright defaults.
