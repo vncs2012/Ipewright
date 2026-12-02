@@ -1,0 +1,84 @@
+name: Publish Ipewright to npm & GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver version to publish (e.g. 0.1.0)'
+        required: true
+        type: string
+      scope:
+        description: 'Optional npm scope (e.g. @vncs2012). Leave empty for unscoped ipewright-*'
+        required: false
+        default: ''
+        type: string
+      publish_npm:
+        description: 'Publish packages to npmjs.com (requires NPM_TOKEN secret)'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - name: Determine release version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            TAG="v${VERSION#v}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Pack release tarballs
+        run: |
+          SCOPE_ARG=""
+          if [ -n "${{ github.event.inputs.scope }}" ]; then
+            SCOPE_ARG="--scope ${{ github.event.inputs.scope }}"
+          fi
+          node scripts/publish-npm.mjs --version "${{ steps.meta.outputs.version }}" --pack-only $SCOPE_ARG
+
+      - name: Publish to npmjs.com (if NPM_TOKEN is configured)
+        if: ${{ (github.event_name != 'workflow_dispatch' || github.event.inputs.publish_npm == 'true') && secrets.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          SCOPE_ARG=""
+          if [ -n "${{ github.event.inputs.scope }}" ]; then
+            SCOPE_ARG="--scope ${{ github.event.inputs.scope }}"
+          fi
+          node scripts/publish-npm.mjs --version "${{ steps.meta.outputs.version }}" $SCOPE_ARG
+
+      - name: Create GitHub Release with tarballs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" dist-tarballs/*.tgz \
+            --title "Ipewright ${{ steps.meta.outputs.tag }}" \
+            --generate-notes || \
+          gh release upload "${{ steps.meta.outputs.tag }}" dist-tarballs/*.tgz --clobber
