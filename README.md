@@ -1,318 +1,144 @@
-# 🎭 Playwright
+# Ipewright
 
-[![npm version](https://img.shields.io/npm/v/playwright.svg)](https://www.npmjs.com/package/playwright) <!-- GEN:chromium-version-badge -->[![Chromium version](https://img.shields.io/badge/chromium-159.0.8154.33-blue.svg?logo=google-chrome)](https://www.chromium.org/Home)<!-- GEN:stop --> <!-- GEN:firefox-version-badge -->[![Firefox version](https://img.shields.io/badge/firefox-160.0-blue.svg?logo=firefoxbrowser)](https://www.mozilla.org/en-US/firefox/new/)<!-- GEN:stop --> <!-- GEN:webkit-version-badge -->[![WebKit version](https://img.shields.io/badge/webkit-27.2-blue.svg?logo=safari)](https://webkit.org/)<!-- GEN:stop --> [![Join Discord](https://img.shields.io/badge/join-discord-informational)](https://aka.ms/playwright/discord)
+[![Chromium version](https://img.shields.io/badge/chromium-159.0.8154.33-blue.svg?logo=google-chrome)](https://www.chromium.org/Home) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE) [![CI](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml/badge.svg)](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml)
 
-## [Documentation](https://playwright.dev) | [API reference](https://playwright.dev/docs/api/class-playwright)
+**Ipewright** is a high-speed fork of [Playwright](https://github.com/microsoft/playwright) focused on **maximum execution speed** and **deterministic `BrowserContext` isolation** (zero state leaks), while keeping **100% RPC protocol compatibility** so the compiled Node.js driver works directly with unmodified **`playwright-python`**.
 
-Playwright is a framework for web automation and testing. It drives Chromium, Firefox, and WebKit with a single API — in your tests, in your scripts, and as a tool for AI agents.
+---
 
-## Get Started
+## Benchmarks: Playwright vs Ipewright
 
-Choose the path that fits your workflow:
+All numbers below are measured on Linux (Node v24, Chromium 159) against stock Playwright using the same browser binary.
 
-| | Best for | Install |
+### 1. Real-World React + Vite SPA Suite (34–40 UI, Navigation, and 3D Tests)
+
+| Configuration | Stock Playwright | Ipewright | Speedup |
+|---|---:|---:|---:|
+| `workers=1` (`patient-preview.spec.ts`, 40 tests) | `96.68s` | **`52.64s`** | **-45.6% (1.84x faster)** |
+| `workers=4`, `--fully-parallel` + LPT (34 tests) | `35.40s` | **`18.99s`** | **-46.4% (1.86x faster)** |
+| Single-worker stock vs `workers=4` Ipewright | `96.68s` | **`18.99s`** | **~5.0x faster** |
+
+*0 regressions and 0 residual state warnings with `IPEWRIGHT_AUDIT_LEAKS=warn`.*
+
+### 2. Core Engine & Microbenchmarks
+
+| Benchmark | Stock Playwright | Ipewright | Improvement |
+|---|---:|---:|---:|
+| Recycled contexts (50 iterations) | `1490.14 ms` (`p95: 41.39 ms`) | **`842.58 ms`** (`p95: 17.70 ms`) | **-43.5% total / -57.2% p95** |
+| Fresh `newContext()` + `newPage()` (`IPEWRIGHT_CONTEXT_POOL=1`, 50x) | `1703.10 ms` | **`1175.18 ms`** | **-31.0%** *(zero state sharing)* |
+| Tainted context replacement (30 iterations) | `1379.6 ms` | **`696.7 ms`** | **-49.5% (2.0x faster)** |
+| Reactive wait wakeup (`MutationObserver`, mutation at `t=290 ms`) | `~480 ms` idle sleep | **`3.58 ms`** overshoot | **-99.2% idle wait** |
+| Click actionability (`IPEWRIGHT_SMART_STABILITY=1`, 30 clicks) | `1162.49 ms` (`38.75 ms`/click) | **`311.65 ms`** (`10.39 ms`/click) | **3.73x faster (-73.2%)** |
+| `getByRole('button').count()` on 5,000-node DOM (20x) | `12.71 ms` mean | **`7.81 ms`** mean | **-38.5%** |
+| Cached 500 KB JS bundle (`IPEWRIGHT_KEEP_HTTP_CACHE=1`, 30x) | `637.93 ms` | **`538.22 ms`** | **-15.6%** |
+
+### 3. Unmodified `playwright-python` + `pytest` (20 E2E Tests)
+
+| Driver | Tests Passed | Total Time | Framework Overhead *(excl. 5.60s app timers)* | Improvement |
+|---|---:|---:|---:|---:|
+| Official `playwright-python` driver | 20 / 20 | `10.30s` | `4.70s` | — |
+| **Ipewright Node driver** (`IPEWRIGHT_CONTEXT_POOL=1`, `IPEWRIGHT_SMART_STABILITY=1`) | 20 / 20 | **`8.84s`** | **`3.24s`** | **-31.1% overhead** |
+
+### 4. Isolation & Memory Stability Stress Test (200 Continuous Tests)
+
+- **Test mix:** cookies, `localStorage`, `sessionStorage`, IndexedDB, periodic tainting (`grantPermissions`, `addInitScript`, `setExtraHTTPHeaders`, `setOffline`), and `maxReuses=25` rotation.
+- **Result:** `leakCount: 0` with `IPEWRIGHT_AUDIT_LEAKS=strict` (`6.51s` total, `32.54 ms`/test).
+- **Node RSS curve:** `140.1 MB` (iter 50) -> `141.7 MB` (iter 100) -> `143.5 MB` (iter 150) -> `145.2 MB` (iter 200).
+
+---
+
+## Key Improvements Over Stock Playwright
+
+1. **Deterministic Deep Reset via CDP (Zero State Leaks):**
+   - Clears all mutable origin storage via `Storage.clearDataForOrigin` (while preserving GPU `shader_cache`), resets permissions via `Browser.resetPermissions`, clears cookies via `Storage.clearCookies`, unregisters active Service Workers, removes residual route interceptors, and skips redundant `about:blank` / page CDP calls.
+2. **Automatic Taint Tracking & Replacement:**
+   - Automatically marks a context as tainted and discards it in the background if user code mutates hard-to-reset state (`addInitScript`, `exposeBinding`/`exposeFunction`, `grantPermissions`, `setGeolocation`, `setExtraHTTPHeaders`, `setOffline`, or custom `proxy`). Internal Playwright mechanisms (`tracing`, `clock`) are excluded from tainting.
+3. **Pre-warmed Async `ContextPool` (`Context + Page`):**
+   - Pre-warms standby contexts (and pages) asynchronously in the background with configurable `maxReuses` and TTL limits across Chromium, Firefox, and WebKit.
+4. **Self-Healing Strict Retry Isolation:**
+   - First attempt (`retry === 0`) runs with a recycled context for maximum speed; retries (`retry > 0`) automatically use a 100% fresh isolated `BrowserContext` and attach a warning annotation if the test passes only on retry.
+5. **Reactive Waits, Faster Locators & Parallel Scheduling:**
+   - `MutationObserver` wakeup inside `waitFor`/`expect` eliminates blind 50–500 ms backoff sleeps.
+   - Candidate tag pre-filtering in `roleSelectorEngine` and `aria-hidden="true"` short-circuit before `getComputedStyle()`.
+   - Opt-in smart animation stability (`IPEWRIGHT_SMART_STABILITY=1`) and LPT (Longest Processing Time first) parallel spec scheduling (`IPEWRIGHT_LPT_ORDER=1`).
+
+---
+
+## Quick Start
+
+### Build from Source
+
+```bash
+npm ci
+npm run build
+node packages/playwright-core/cli.js install chromium
+```
+
+### Use as Drop-in in a Node.js Project
+
+Pack local `.tgz` tarballs and install them in your project:
+
+```bash
+node scripts/pack-ipewright.mjs
+```
+
+Run tests with recommended flags:
+
+```bash
+IPEWRIGHT_REUSE_CONTEXT=1 \
+IPEWRIGHT_KEEP_HTTP_CACHE=1 \
+IPEWRIGHT_SMART_STABILITY=1 \
+IPEWRIGHT_LPT_ORDER=1 \
+IPEWRIGHT_AUDIT_LEAKS=warn \
+npx playwright test --workers=4
+```
+
+### Use with Unmodified `playwright-python` + `pytest`
+
+No fork of `playwright-python` is required. Point your existing `pytest` suite to the compiled Ipewright Node.js driver using `scripts/ipewright_python_driver.py`:
+
+```bash
+IPEWRIGHT_CONTEXT_POOL=1 \
+IPEWRIGHT_SMART_STABILITY=1 \
+python3 scripts/ipewright_python_driver.py -m pytest tests/
+```
+
+See [benchmarks/python_pytest_example/conftest.py](benchmarks/python_pytest_example/conftest.py) for a retry-isolated `pytest` fixture example.
+
+---
+
+## Environment Variables
+
+All aggressive options are opt-in and preserve stock Playwright safety when unset.
+
+| Variable | Default | Purpose |
 |---|---|---|
-| **[Playwright Test](#playwright-test)** | End-to-end testing | `npm init playwright@latest` |
-| **[Playwright CLI](#playwright-cli)** | Coding agents (Claude Code, Copilot) | `npm i -g @playwright/cli@latest` |
-| **[Playwright MCP](#playwright-mcp)** | AI agents and LLM-driven automation | `npx @playwright/mcp@latest` |
-| **[Playwright Library](#playwright-library)** | Browser automation scripts | `npm i playwright` |
-| **[VS Code Extension](#vs-code-extension)** | Test authoring and debugging in VS Code | [Install from Marketplace](https://marketplace.visualstudio.com/items?itemName=ms-playwright.playwright) |
+| `IPEWRIGHT_REUSE_CONTEXT` | `off` | Enable context reuse in `playwright-test` (equivalent to `PW_TEST_REUSE_CONTEXT=1`). |
+| `IPEWRIGHT_CONTEXT_POOL_SIZE` | `1` | Number of pre-warmed standby contexts per `Browser` (Chromium, Firefox, WebKit). Set `0` to disable. |
+| `IPEWRIGHT_CONTEXT_POOL` | `off` | Set `1` to serve `browser.newContext()` + `context.newPage()` from the pre-warmed `Context + Page` pool (ideal for `playwright-python`). |
+| `IPEWRIGHT_CONTEXT_MAX_REUSES` | `50` | Maximum reuses per `BrowserContext` before rotation. |
+| `IPEWRIGHT_CONTEXT_MAX_AGE_MS` | `300000` (5 min) | Maximum lifetime (TTL) for reused/pooled contexts. |
+| `IPEWRIGHT_KEEP_HTTP_CACHE` | `off` | Set `1` to keep HTTP/V8 bytecode cache across recycled contexts (cookies, storage, IndexedDB, CacheStorage, Service Workers, and permissions are still cleared). |
+| `IPEWRIGHT_AUDIT_LEAKS` | `off` | Set `warn` (or `1`) to log residual state after reset; set `strict` to fail immediately on any leak. |
+| `IPEWRIGHT_SMART_STABILITY` | `off` | Set `1` to skip extra stability RAF waits when `getAnimations()` reports no active animations on the element or its ancestors. |
+| `IPEWRIGHT_FAST_POLLING` | `off` | Set `1` for tighter retry polling backoff (`[10, 20, 40, 80, 150]` ms). |
+| `IPEWRIGHT_POLL_BACKOFF` | *(unset)* | Custom comma-separated polling backoff in ms (e.g. `10,25,50,100`). |
+| `IPEWRIGHT_STABLE_RAF_COUNT` | Browser default | Override stability animation frame count (`0` disables RAF stability waits). |
+| `IPEWRIGHT_LPT_ORDER` | `off` | Set `1` to schedule longest-running spec files first across parallel workers (`.ipewright-timing.json`). |
 
 ---
 
-## Playwright Test
-
-Playwright Test is a full-featured test runner built for end-to-end testing. It runs tests across Chromium, Firefox, and WebKit with full browser isolation, auto-waiting, and web-first assertions.
-
-### Install
+## Running Benchmarks Locally
 
 ```bash
-npm init playwright@latest
+node benchmarks/baseline.mjs
+node benchmarks/phase5-features.mjs
+node benchmarks/stress-isolation.mjs
+python3 benchmarks/python_driver_smoke.py
 ```
 
-Or add manually:
+For architecture details, see [docs/IPEWRIGHT.md](docs/IPEWRIGHT.md).
 
-```bash
-npm i -D @playwright/test
-npx playwright install
-```
+## License
 
-### Write a test
-
-```TypeScript
-import { test, expect } from '@playwright/test';
-
-test('has title', async ({ page }) => {
-  await page.goto('https://playwright.dev/');
-  await expect(page).toHaveTitle(/Playwright/);
-});
-
-test('get started link', async ({ page }) => {
-  await page.goto('https://playwright.dev/');
-  await page.getByRole('link', { name: 'Get started' }).click();
-  await expect(page.getByRole('heading', { name: 'Installation' })).toBeVisible();
-});
-```
-
-### Run tests
-
-```bash
-npx playwright test
-```
-
-Tests run in parallel across all configured browsers, in headless mode by default. Each test gets a fresh browser context — full isolation with near-zero overhead.
-
-### Key capabilities
-
-**Auto-wait and web-first assertions.** No artificial timeouts. Playwright waits for elements to be actionable, and assertions automatically retry until conditions are met.
-
-**Locators.** Find elements with resilient locators that mirror how users see the page:
-
-```TypeScript
-page.getByRole('button', { name: 'Submit' })
-page.getByLabel('Email')
-page.getByPlaceholder('Search...')
-page.getByTestId('login-form')
-```
-
-**Test isolation.** Each test runs in its own browser context — equivalent to a fresh browser profile. Save authentication state once and reuse it across tests:
-
-```TypeScript
-// Save state after login
-await page.context().storageState({ path: 'auth.json' });
-
-// Reuse in other tests
-test.use({ storageState: 'auth.json' });
-```
-
-**Tracing.** Capture execution traces, screenshots, and videos on failure. Inspect every action, DOM snapshot, network request, and console message in the [Trace Viewer](https://playwright.dev/docs/trace-viewer):
-
-```TypeScript
-// playwright.config.ts
-export default defineConfig({
-  use: {
-    trace: 'on-first-retry',
-  },
-});
-```
-
-```bash
-npx playwright show-trace trace.zip
-```
-
-<!-- TODO: screenshot of trace viewer -->
-
-**Parallelism.** Tests run in parallel by default across all configured browsers.
-
-[Full testing documentation](https://playwright.dev/docs/intro)
-
----
-
-## Playwright CLI
-
-[Playwright CLI](https://github.com/microsoft/playwright-cli) is a command-line interface for browser automation designed for coding agents. It's more token-efficient than MCP — commands avoid loading large tool schemas and accessibility trees into the model context.
-
-### Install
-
-```bash
-npm install -g @playwright/cli@latest
-```
-
-Optionally install skills for richer agent integration:
-
-```bash
-playwright-cli install --skills
-```
-
-### Usage
-
-Point your coding agent at a task:
-
-```
-Test the "add todo" flow on https://demo.playwright.dev/todomvc using playwright-cli.
-Take screenshots for all successful and failing scenarios.
-```
-
-Or run commands directly:
-
-```bash
-playwright-cli open https://demo.playwright.dev/todomvc/ --headed
-playwright-cli type "Buy groceries"
-playwright-cli press Enter
-playwright-cli screenshot
-```
-
-### Session monitoring
-
-Use `playwright-cli show` to open a visual dashboard with live screencast previews of all running browser sessions. Click any session to zoom in and take remote control.
-
-```bash
-playwright-cli show
-```
-
-<!-- TODO: screenshot of playwright-cli show dashboard -->
-
-[Full CLI documentation](https://playwright.dev/agent-cli/introduction) | [GitHub](https://github.com/microsoft/playwright-cli)
-
----
-
-## Playwright MCP
-
-The [Playwright MCP server](https://github.com/microsoft/playwright-mcp) gives AI agents full browser control through the [Model Context Protocol](https://modelcontextprotocol.io). Agents interact with pages using structured accessibility snapshots — no vision models or screenshots required.
-
-### Setup
-
-Add to your MCP client (VS Code, Cursor, Claude Desktop, Windsurf, etc.):
-
-```json
-{
-  "mcpServers": {
-    "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest"]
-    }
-  }
-}
-```
-
-**One-click install for VS Code:**
-
-[<img src="https://img.shields.io/badge/VS_Code-VS_Code?style=flat-square&label=Install%20MCP%20Server&color=0098FF" alt="Install in VS Code" />](https://insiders.vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522playwright%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522%2540playwright%252Fmcp%2540latest%2522%255D%257D)
-
-**For Claude Code:**
-
-```bash
-claude mcp add playwright npx @playwright/mcp@latest
-```
-
-### How it works
-
-Ask your AI assistant to interact with any web page:
-
-```
-Navigate to https://demo.playwright.dev/todomvc and add a few todo items.
-```
-
-The agent sees the page as a structured accessibility tree:
-
-```
-- heading "todos" [level=1]
-- textbox "What needs to be done?" [ref=e5]
-- listitem:
-  - checkbox "Toggle Todo" [ref=e10]
-  - text: "Buy groceries"
-```
-
-It uses element refs like `e5` and `e10` to click, type, and interact — deterministically and without visual ambiguity. Tools cover navigation, form filling, screenshots, network mocking, storage management, and more.
-
-[Full MCP documentation](https://playwright.dev/mcp/introduction) | [GitHub](https://github.com/microsoft/playwright-mcp)
-
----
-
-## Playwright Library
-
-Use `playwright` as a library for browser automation scripts — web scraping, PDF generation, screenshot capture, and any workflow that needs programmatic browser control without a test runner.
-
-### Install
-
-```bash
-npm i playwright
-```
-
-### Examples
-
-**Take a screenshot:**
-
-```TypeScript
-import { chromium } from 'playwright';
-
-const browser = await chromium.launch();
-const page = await browser.newPage();
-await page.goto('https://playwright.dev/');
-await page.screenshot({ path: 'screenshot.png' });
-await browser.close();
-```
-
-**Generate a PDF:**
-
-```TypeScript
-import { chromium } from 'playwright';
-
-const browser = await chromium.launch();
-const page = await browser.newPage();
-await page.goto('https://playwright.dev/');
-await page.pdf({ path: 'page.pdf', format: 'A4' });
-await browser.close();
-```
-
-**Emulate a mobile device:**
-
-```TypeScript
-import { chromium, devices } from 'playwright';
-
-const browser = await chromium.launch();
-const context = await browser.newContext(devices['iPhone 15']);
-const page = await context.newPage();
-await page.goto('https://playwright.dev/');
-await page.screenshot({ path: 'mobile.png' });
-await browser.close();
-```
-
-**Intercept network requests:**
-
-```TypeScript
-import { chromium } from 'playwright';
-
-const browser = await chromium.launch();
-const page = await browser.newPage();
-await page.route('**/*.{png,jpg,jpeg}', route => route.abort());
-await page.goto('https://playwright.dev/');
-await browser.close();
-```
-
-[Library documentation](https://playwright.dev/docs/library) | [API reference](https://playwright.dev/docs/api/class-playwright)
-
----
-
-## VS Code Extension
-
-The [Playwright VS Code extension](https://marketplace.visualstudio.com/items?itemName=ms-playwright.playwright) brings test running, debugging, and code generation directly into your editor.
-
-<!-- TODO: hero screenshot of VS Code with Playwright sidebar -->
-
-**Run and debug tests** from the editor with a single click. Set breakpoints, inspect variables, and step through test execution with a live browser view.
-
-**Generate tests with CodeGen.** Click "Record new" to open a browser — navigate and interact with your app while Playwright writes the test code for you.
-
-**Pick locators.** Hover over any element in the browser to see the best available locator, then click to copy it to your clipboard.
-
-**Trace Viewer integration.** Enable "Show Trace Viewer" in the sidebar to get a full execution trace after each test run — DOM snapshots, network requests, console logs, and screenshots at every step.
-
-[Install the extension](https://marketplace.visualstudio.com/items?itemName=ms-playwright.playwright) | [VS Code guide](https://playwright.dev/docs/getting-started-vscode)
-
----
-
-## Cross-Browser Support
-
-|          | Linux | macOS | Windows |
-|   :---   | :---: | :---: | :---:   |
-| Chromium<sup>1</sup> <!-- GEN:chromium-version -->159.0.8154.33<!-- GEN:stop --> | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| WebKit <!-- GEN:webkit-version -->27.2<!-- GEN:stop --> | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| Firefox <!-- GEN:firefox-version -->160.0<!-- GEN:stop --> | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-
-Headless and headed execution on all platforms. <sup>1</sup> Uses [Chrome for Testing](https://developer.chrome.com/blog/chrome-for-testing) by default.
-
-## Other Languages
-
-Playwright is also available for [Python](https://playwright.dev/python/docs/intro), [.NET](https://playwright.dev/dotnet/docs/intro), and [Java](https://playwright.dev/java/docs/intro).
-
-## Resources
-
-* [Documentation](https://playwright.dev)
-* [API reference](https://playwright.dev/docs/api/class-playwright)
-* [MCP server](https://github.com/microsoft/playwright-mcp)
-* [CLI for coding agents](https://github.com/microsoft/playwright-cli)
-* [VS Code extension](https://github.com/microsoft/playwright-vscode)
-* [Contribution guide](CONTRIBUTING.md)
-* [Changelog](https://github.com/microsoft/playwright/releases)
-* [Discord](https://aka.ms/playwright/discord)
+Licensed under the [Apache License 2.0](LICENSE). Based on [Microsoft Playwright](https://github.com/microsoft/playwright).
