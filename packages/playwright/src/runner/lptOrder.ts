@@ -14,14 +14,23 @@
  * limitations under the License.
  */
 
+import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 import type { TestGroup } from './testGroups';
 
 export function isLptOrderEnabled(): boolean {
   const env = (process.env.IPEWRIGHT_LPT_ORDER || '').toLowerCase();
-  return env === '1' || env === 'true';
+  if (env === '1' || env === 'true')
+    return true;
+  if (env === '0' || env === 'false')
+    return false;
+  const strict = (process.env.IPEWRIGHT_STRICT || '').toLowerCase();
+  if (strict === '1' || strict === 'true' || process.env.PWTEST_UNDER_TEST)
+    return false;
+  return true;
 }
 
 export class LptTimingCache {
@@ -30,7 +39,8 @@ export class LptTimingCache {
   private readonly _updated: Record<string, number> = {};
 
   constructor(configDir: string) {
-    this._cacheFile = process.env.IPEWRIGHT_TIMING_CACHE || path.join(configDir, '.ipewright-timing.json');
+    const dirHash = crypto.createHash('sha1').update(configDir).digest('hex').slice(0, 12);
+    this._cacheFile = process.env.IPEWRIGHT_TIMING_CACHE || path.join(os.tmpdir(), `ipewright-timing-${dirHash}.json`);
     try {
       if (fs.existsSync(this._cacheFile)) {
         const parsed = JSON.parse(fs.readFileSync(this._cacheFile, 'utf-8'));

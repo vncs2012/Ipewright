@@ -15,11 +15,28 @@
  */
 
 import { debugLogger } from '@utils/debugLogger';
+import { isUnderTest } from '@utils/debug';
 
 import type { BrowserContext } from './browserContext';
 import type { Progress } from './progress';
 
 export type ContextAuditMode = 'off' | 'warn' | 'strict';
+
+export function isIpewrightStrictMode(): boolean {
+  const env = (process.env.IPEWRIGHT_STRICT || '').toLowerCase();
+  return env === '1' || env === 'true';
+}
+
+export function isIpewrightFeatureEnabled(envValue: string | undefined, defaultInProd = true): boolean {
+  const normalized = (envValue || '').toLowerCase();
+  if (normalized === '1' || normalized === 'true')
+    return true;
+  if (normalized === '0' || normalized === 'false')
+    return false;
+  if (isIpewrightStrictMode() || isUnderTest())
+    return false;
+  return defaultInProd;
+}
 
 export interface ContextReuseConfig {
   maxReuses: number;
@@ -32,7 +49,6 @@ export function getContextReuseConfig(): ContextReuseConfig {
   const maxReusesRaw = Number(process.env.IPEWRIGHT_CONTEXT_MAX_REUSES);
   const maxAgeMsRaw = Number(process.env.IPEWRIGHT_CONTEXT_MAX_AGE_MS);
   const auditEnv = (process.env.IPEWRIGHT_AUDIT_LEAKS || '').toLowerCase();
-  const keepHttpCacheEnv = (process.env.IPEWRIGHT_KEEP_HTTP_CACHE || '').toLowerCase();
 
   let auditMode: ContextAuditMode = 'off';
   if (auditEnv === 'strict')
@@ -44,7 +60,7 @@ export function getContextReuseConfig(): ContextReuseConfig {
     maxReuses: Number.isFinite(maxReusesRaw) && maxReusesRaw > 0 ? maxReusesRaw : 50,
     maxAgeMs: Number.isFinite(maxAgeMsRaw) && maxAgeMsRaw > 0 ? maxAgeMsRaw : 5 * 60_000,
     auditMode,
-    keepHttpCache: keepHttpCacheEnv === '1' || keepHttpCacheEnv === 'true',
+    keepHttpCache: isIpewrightFeatureEnabled(process.env.IPEWRIGHT_KEEP_HTTP_CACHE, true),
   };
 }
 

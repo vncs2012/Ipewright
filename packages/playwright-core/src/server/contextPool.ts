@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { getContextReuseConfig } from './contextReuse';
+import { getContextReuseConfig, isIpewrightFeatureEnabled } from './contextReuse';
 import { nullProgress } from './progress';
 
 import type { Browser } from './browser';
@@ -38,8 +38,7 @@ export function getContextPoolConfig(browserName: string): ContextPoolConfig {
     if (Number.isFinite(parsed) && parsed >= 0)
       poolSize = Math.floor(parsed);
   }
-  const poolNewContextEnv = (process.env.IPEWRIGHT_CONTEXT_POOL || '').toLowerCase();
-  const poolNewContext = supportedBrowser && (poolNewContextEnv === '1' || poolNewContextEnv === 'true');
+  const poolNewContext = supportedBrowser && isIpewrightFeatureEnabled(process.env.IPEWRIGHT_CONTEXT_POOL, true);
   return {
     poolSize,
     poolNewContext,

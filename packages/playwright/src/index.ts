@@ -459,11 +459,20 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
   _optionContextReuseMode: ['none', { scope: 'worker', option: true, box: true }],
   _optionConnectOptions: [undefined, { scope: 'worker', option: true, box: true }],
 
-  reuseContext: [false, { scope: 'worker', option: true, box: true }],
+  reuseContext: [
+    !process.env.PWTEST_UNDER_TEST &&
+    (process.env.IPEWRIGHT_STRICT || '').toLowerCase() !== '1' &&
+    (process.env.IPEWRIGHT_STRICT || '').toLowerCase() !== 'true' &&
+    (process.env.IPEWRIGHT_REUSE_CONTEXT || '').toLowerCase() !== '0' &&
+    (process.env.IPEWRIGHT_REUSE_CONTEXT || '').toLowerCase() !== 'false',
+    { scope: 'worker', option: true, box: true },
+  ],
 
   _reuseContext: [async ({ video, _optionContextReuseMode, reuseContext }, use) => {
     let mode = _optionContextReuseMode;
-    if (process.env.PW_TEST_REUSE_CONTEXT || process.env.IPEWRIGHT_REUSE_CONTEXT || reuseContext)
+    const envReuse = (process.env.IPEWRIGHT_REUSE_CONTEXT || '').toLowerCase();
+    const strictMode = (process.env.IPEWRIGHT_STRICT || '').toLowerCase() === '1' || (process.env.IPEWRIGHT_STRICT || '').toLowerCase() === 'true';
+    if (!strictMode && envReuse !== '0' && envReuse !== 'false' && (process.env.PW_TEST_REUSE_CONTEXT || envReuse === '1' || envReuse === 'true' || reuseContext))
       mode = 'when-possible';
     const reuse = mode === 'when-possible' && normalizeVideoMode(video) === 'off';
     await use(reuse);

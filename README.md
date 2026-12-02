@@ -69,8 +69,10 @@ All numbers below are measured on Linux (Node v24, Chromium 159) against stock P
 ### Install via npm (1 command, no clone or build needed)
 
 ```bash
-npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.0/ipewright-test-0.1.0.tgz
+npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.1/ipewright-test-0.1.1.tgz
 ```
+
+All core Ipewright speed optimizations (`REUSE_CONTEXT`, `CONTEXT_POOL`, `KEEP_HTTP_CACHE`, `SMART_STABILITY`, `LPT_ORDER`, `MutationObserver` wakeup, and `getByRole` pre-filtering) are **enabled by default** — just run `npx playwright test` normally. Set `IPEWRIGHT_STRICT=1` if you ever need stock Playwright defaults.
 
 ### Build from Source
 
@@ -115,22 +117,23 @@ See [benchmarks/python_pytest_example/conftest.py](benchmarks/python_pytest_exam
 
 ## Environment Variables
 
-All aggressive options are opt-in and preserve stock Playwright safety when unset.
+All core speed features are **on by default** in production. Set `IPEWRIGHT_STRICT=1` to disable all of them at once, or set any flag to `0` to disable it individually.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IPEWRIGHT_REUSE_CONTEXT` | `off` | Enable context reuse in `playwright-test` (equivalent to `PW_TEST_REUSE_CONTEXT=1`). |
+| `IPEWRIGHT_STRICT` | `0` | Set `1` to disable all Ipewright speed optimizations and fall back to stock Playwright defaults. |
+| `IPEWRIGHT_REUSE_CONTEXT` | `1` | Context reuse in `playwright-test` (set `0` or `reuseContext: false` to disable). |
 | `IPEWRIGHT_CONTEXT_POOL_SIZE` | `1` | Number of pre-warmed standby contexts per `Browser` (Chromium, Firefox, WebKit). Set `0` to disable. |
-| `IPEWRIGHT_CONTEXT_POOL` | `off` | Set `1` to serve `browser.newContext()` + `context.newPage()` from the pre-warmed `Context + Page` pool (ideal for `playwright-python`). |
+| `IPEWRIGHT_CONTEXT_POOL` | `1` | Serves `browser.newContext()` + `context.newPage()` from the pre-warmed `Context + Page` pool (ideal for `playwright-python`). |
 | `IPEWRIGHT_CONTEXT_MAX_REUSES` | `50` | Maximum reuses per `BrowserContext` before rotation. |
 | `IPEWRIGHT_CONTEXT_MAX_AGE_MS` | `300000` (5 min) | Maximum lifetime (TTL) for reused/pooled contexts. |
-| `IPEWRIGHT_KEEP_HTTP_CACHE` | `off` | Set `1` to keep HTTP/V8 bytecode cache across recycled contexts (cookies, storage, IndexedDB, CacheStorage, Service Workers, and permissions are still cleared). |
+| `IPEWRIGHT_KEEP_HTTP_CACHE` | `1` | Keeps HTTP/V8 bytecode cache across recycled contexts (cookies, storage, IndexedDB, CacheStorage, Service Workers, and permissions are still cleared). |
 | `IPEWRIGHT_AUDIT_LEAKS` | `off` | Set `warn` (or `1`) to log residual state after reset; set `strict` to fail immediately on any leak. |
-| `IPEWRIGHT_SMART_STABILITY` | `off` | Set `1` to skip extra stability RAF waits when `getAnimations()` reports no active animations on the element or its ancestors. |
+| `IPEWRIGHT_SMART_STABILITY` | `1` | Skips extra stability RAF waits when `getAnimations()` reports no active animations on the element or its ancestors. |
 | `IPEWRIGHT_FAST_POLLING` | `off` | Set `1` for tighter retry polling backoff (`[10, 20, 40, 80, 150]` ms). |
 | `IPEWRIGHT_POLL_BACKOFF` | *(unset)* | Custom comma-separated polling backoff in ms (e.g. `10,25,50,100`). |
 | `IPEWRIGHT_STABLE_RAF_COUNT` | Browser default | Override stability animation frame count (`0` disables RAF stability waits). |
-| `IPEWRIGHT_LPT_ORDER` | `off` | Set `1` to schedule longest-running spec files first across parallel workers (`.ipewright-timing.json`). |
+| `IPEWRIGHT_LPT_ORDER` | `1` | Schedules longest-running spec files first across parallel workers (timing cache stored in OS temp dir). |
 
 ---
 
