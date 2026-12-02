@@ -61,7 +61,7 @@ jobs:
           if [ -n "${{ github.event.inputs.scope }}" ]; then
             SCOPE_ARG="--scope ${{ github.event.inputs.scope }}"
           fi
-          node scripts/publish-npm.mjs --version "${{ steps.meta.outputs.version }}" --pack-only $SCOPE_ARG
+          node scripts/publish-npm.mjs --version "${{ steps.meta.outputs.version }}" --pack-only --github-release $SCOPE_ARG
 
       - name: Publish to npmjs.com (if NPM_TOKEN is configured)
         if: ${{ (github.event_name != 'workflow_dispatch' || github.event.inputs.publish_npm == 'true') && secrets.NPM_TOKEN != '' }}

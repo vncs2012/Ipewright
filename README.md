@@ -66,6 +66,12 @@ All numbers below are measured on Linux (Node v24, Chromium 159) against stock P
 
 ## Quick Start
 
+### Install via npm (1 command, no clone or build needed)
+
+```bash
+npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.0/ipewright-test-0.1.0.tgz
+```
+
 ### Build from Source
 
 ```bash

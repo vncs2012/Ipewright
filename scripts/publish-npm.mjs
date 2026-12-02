@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function parseArgs(argv) {
-  const args = { version: '', scope: '', dryRun: false, packOnly: false, tag: 'latest', outDir: path.join(rootDir, 'dist-tarballs') };
+  const args = { version: '', scope: '', dryRun: false, packOnly: false, githubRelease: false, tag: 'latest', outDir: path.join(rootDir, 'dist-tarballs') };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--version' && argv[i + 1]) args.version = argv[++i].replace(/^v/, '');
@@ -33,6 +33,7 @@ function parseArgs(argv) {
     else if (a === '--out-dir' && argv[i + 1]) args.outDir = path.resolve(argv[++i]);
     else if (a === '--dry-run') args.dryRun = true;
     else if (a === '--pack-only') args.packOnly = true;
+    else if (a === '--github-release') args.githubRelease = true;
   }
   if (!args.version) {
     console.error('Missing required --version <semver> (example: --version 0.1.0)');
@@ -63,6 +64,10 @@ function main() {
   const pwName = pkgName(opts.scope, 'ipewright');
   const testName = pkgName(opts.scope, 'ipewright-test');
 
+  const releaseBase = `https://github.com/vncs2012/Ipewright/releases/download/v${opts.version}`;
+  const coreDep = opts.githubRelease ? `${releaseBase}/ipewright-core-${opts.version}.tgz` : `npm:${coreName}@${opts.version}`;
+  const pwDep = opts.githubRelease ? `${releaseBase}/ipewright-${opts.version}.tgz` : `npm:${pwName}@${opts.version}`;
+
   const stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ipewright-publish-'));
   const specs = [
     {
@@ -77,14 +82,14 @@ function main() {
       stageDir: path.join(stagingRoot, 'ipewright'),
       name: pwName,
       description: 'Ipewright browser automation and test runner — high-speed Playwright fork',
-      deps: { 'playwright-core': `npm:${coreName}@${opts.version}` },
+      deps: { 'playwright-core': coreDep },
     },
     {
       srcDir: path.join(rootDir, 'packages', 'playwright-test'),
       stageDir: path.join(stagingRoot, 'ipewright-test'),
       name: testName,
       description: 'Ipewright test runner drop-in replacement for @playwright/test',
-      deps: { 'playwright': `npm:${pwName}@${opts.version}` },
+      deps: { 'playwright': pwDep },
     },
   ];
 
