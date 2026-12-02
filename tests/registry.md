@@ -3172,6 +3172,7 @@ subsystem, add a row to the Subsystems table. Then update this file:
 | `HA-112` | `library/har-websocket.spec.ts` | should respect PLAYWRIGHT\_HAR\_NO\_WEBSOCKET\_FRAMES |
 | `HA-113` | `library/har.spec.ts` | should store binary content with a textual mime type as base64 |
 | `HA-114` | `library/browsercontext-har.spec.ts` | should reject a malformed har.zip |
+| `HA-115` | `library/har.spec.ts` | tracing.startHar › should wait for response bodies added while flushing |
 
 ### HE — Headful
 
@@ -3887,6 +3888,10 @@ subsystem, add a row to the Subsystems table. Then update this file:
 | `NA-095` | `library/browsercontext-base-url.spec.ts` | should be able to match a URL relative to its given URL with urlMatcher |
 | `NA-096` | `library/browsercontext-base-url.spec.ts` | should not construct a new URL with baseURL when a glob was used |
 | `NA-097` | `page/page-goto.spec.ts` | should navigate while a new service worker takes over |
+| `NA-098` | `page/page-goto.spec.ts` | should work with redirect chain through visited sites |
+| `NA-099` | `page/page-goto.spec.ts` | should fail request of a canceled cross-process navigation |
+| `NA-100` | `page/page-goto.spec.ts` | should report cross-process redirect chain back to the initial site |
+| `NA-101` | `page/page-goto.spec.ts` | should report cross-process redirect chain through visited {sites, sites with route} *(2 copies)* |
 
 ### NE — Network
 

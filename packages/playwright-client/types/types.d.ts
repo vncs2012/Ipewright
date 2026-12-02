@@ -4615,13 +4615,13 @@ export interface Page {
    *
    * ```js
    * // Single selection matching the value or label
-   * page.selectOption('select#colors', 'blue');
+   * await page.selectOption('select#colors', 'blue');
    *
    * // single selection matching the label
-   * page.selectOption('select#colors', { label: 'Blue' });
+   * await page.selectOption('select#colors', { label: 'Blue' });
    *
    * // multiple selection
-   * page.selectOption('select#colors', ['red', 'green', 'blue']);
+   * await page.selectOption('select#colors', ['red', 'green', 'blue']);
    *
    * ```
    *
@@ -8419,13 +8419,13 @@ export interface Frame {
    *
    * ```js
    * // Single selection matching the value or label
-   * frame.selectOption('select#colors', 'blue');
+   * await frame.selectOption('select#colors', 'blue');
    *
    * // single selection matching both the value and the label
-   * frame.selectOption('select#colors', { label: 'Blue' });
+   * await frame.selectOption('select#colors', { label: 'Blue' });
    *
    * // multiple selection
-   * frame.selectOption('select#colors', ['red', 'green', 'blue']);
+   * await frame.selectOption('select#colors', ['red', 'green', 'blue']);
    * ```
    *
    * @param selector A selector to query for.
@@ -10266,7 +10266,7 @@ export interface BrowserContext {
    * const context = await browser.newContext();
    * await context.grantPermissions(['clipboard-read']);
    * // do stuff ..
-   * context.clearPermissions();
+   * await context.clearPermissions();
    * ```
    *
    */
@@ -11856,6 +11856,9 @@ export interface Browser {
      * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
      * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
      * fullscreen mode or trigger the web Fullscreen API.
+     *
+     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
+     * fixed viewport if you need consistent page dimensions without a window manager.
      *
      * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
      * window size defined by the operating system. It makes the execution of the tests non-deterministic.
@@ -13848,13 +13851,13 @@ export interface ElementHandle<T=Node> extends JSHandle<T> {
    *
    * ```js
    * // Single selection matching the value or label
-   * handle.selectOption('blue');
+   * await handle.selectOption('blue');
    *
    * // single selection matching the label
-   * handle.selectOption({ label: 'Blue' });
+   * await handle.selectOption({ label: 'Blue' });
    *
    * // multiple selection
-   * handle.selectOption(['red', 'green', 'blue']);
+   * await handle.selectOption(['red', 'green', 'blue']);
    * ```
    *
    * @param values Options to select. If the `<select>` has the `multiple` attribute, all matching options are selected, otherwise
@@ -16500,7 +16503,7 @@ export interface Locator {
    * **Usage**
    *
    * ```js
-   * const banana = await page.getByRole('listitem').last();
+   * const banana = page.getByRole('listitem').last();
    * ```
    *
    */
@@ -16584,7 +16587,7 @@ export interface Locator {
    * **Usage**
    *
    * ```js
-   * const banana = await page.getByRole('listitem').nth(2);
+   * const banana = page.getByRole('listitem').nth(2);
    * ```
    *
    * @param index
@@ -16845,13 +16848,13 @@ export interface Locator {
    *
    * ```js
    * // single selection matching the value or label
-   * element.selectOption('blue');
+   * await element.selectOption('blue');
    *
    * // single selection matching the label
-   * element.selectOption({ label: 'Blue' });
+   * await element.selectOption({ label: 'Blue' });
    *
    * // multiple selection for red, green and blue options
-   * element.selectOption(['red', 'green', 'blue']);
+   * await element.selectOption(['red', 'green', 'blue']);
    * ```
    *
    * @param values Options to select. If the `<select>` has the `multiple` attribute, all matching options are selected, otherwise
@@ -18340,6 +18343,9 @@ export interface BrowserType<Unused = {}> {
      * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
      * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
      * fullscreen mode or trigger the web Fullscreen API.
+     *
+     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
+     * fixed viewport if you need consistent page dimensions without a window manager.
      *
      * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
      * window size defined by the operating system. It makes the execution of the tests non-deterministic.
@@ -25667,6 +25673,9 @@ export interface AndroidDevice {
      * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
      * fullscreen mode or trigger the web Fullscreen API.
      *
+     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
+     * fixed viewport if you need consistent page dimensions without a window manager.
+     *
      * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
      * window size defined by the operating system. It makes the execution of the tests non-deterministic.
      *
@@ -26326,6 +26335,8 @@ export interface ConnectOverCDPOptions {
    * - `x-playwright-extension-tab-group-color` - the color of the tab group: `green`, `blue`, `purple`, `orange`,
    *   `pink`, `cyan`, `yellow` or `red`.
    * - `x-playwright-extension-background` - pass `true` to keep the tabs from becoming active.
+   * - `x-playwright-extension-close-tabs-on-disconnect` - pass `true` to close the tabs of the connection when the
+   *   client disconnects. This includes the tabs that the user picked for the connection.
    */
   headers?: { [key: string]: string; };
 
@@ -27024,6 +27035,9 @@ export interface BrowserContextOptions {
    * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
    * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
    * fullscreen mode or trigger the web Fullscreen API.
+   *
+   * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
+   * fixed viewport if you need consistent page dimensions without a window manager.
    *
    * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
    * window size defined by the operating system. It makes the execution of the tests non-deterministic.
