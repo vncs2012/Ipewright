@@ -134,6 +134,23 @@ test('client does not reset the emulation of the tab that the user picks', {
   expect(await isPrint()).toBe(true);
 });
 
+test('client clicks in a tab that is not active', {
+  annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/44096' },
+}, async ({ user, connect }) => {
+  user.definePage('Alpha', `<button onclick="this.textContent = 'Clicked'">Click me</button>`);
+  const page = await user.openTab('Alpha');
+  // The test drives the browser of the user with Playwright, which enables focus emulation.
+  // A tab of a real user does not have it. Only the session that enabled it can disable it.
+  const session = (page as any)._connection.toImpl(page).delegate._mainFrameSession._client;
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+
+  const client = await connect('worker', { tabs: ['Alpha'] });
+  await (await user.openTab('Beta')).bringToFront();
+  await client.runCode(`page => page.getByRole('button', { name: 'Click me' }).click({ timeout: 5000 })`);
+  await expect(page.getByRole('button')).toHaveText('Clicked');
+  expect(await user.activeTabs()).toEqual(['Beta']);
+});
+
 test('client evaluates in the web worker of each tab', async ({ user, connect, server }) => {
   server.setContent('/worker-1.js', `self.workerName = 'worker-1';`, 'application/javascript');
   server.setContent('/worker-2.js', `self.workerName = 'worker-2';`, 'application/javascript');
@@ -455,3 +472,16 @@ function wsUpgradeResult(url: string, headers?: Record<string, string>): Promise
     ws.on('error', reject);
   });
 }
+
+test('client records webm video by default', async ({ connect }) => {
+  const client = await connect('worker', {}, { args: ['--caps=devtools'] });
+  await client.navigate('Alpha');
+
+  // The extension cannot open the CDP session that the mp4 recorder needs.
+  expect(await client.mcp.callTool({ name: 'browser_start_video' })).toHaveResponse({
+    result: 'Video recording started.',
+  });
+  expect(await client.mcp.callTool({ name: 'browser_stop_video' })).toHaveResponse({
+    result: expect.stringMatching(/video-.*\.webm\)$/),
+  });
+});

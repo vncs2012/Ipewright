@@ -1025,6 +1025,12 @@ named `page`, but it can be a `Page` or `Frame` type.
 
 Creates a new page in the browser context.
 
+### option: BrowserContext.newPage.background
+* since: v1.66
+- `background` <[boolean]>
+
+Whether to open the page in the background, without selecting it and bringing it to front. Defaults to `false`.
+
 ## method: BrowserContext.pages
 * since: v1.8
 - returns: <[Array]<[Page]>>
@@ -1498,7 +1504,6 @@ its geolocation.
 
 ## async method: BrowserContext.setHTTPCredentials
 * since: v1.8
-* langs: js
 
 Sets the credentials for HTTP authentication for this browser context.
 
@@ -1514,6 +1519,10 @@ Browsers may cache credentials per origin after a successful authentication, so 
   - `origin` ?<[string]> Restrain sending http credentials on specific origin (scheme://host:port).
 
 Pass an array to use different credentials for different origins. The first entry that matches the request origin is used, and entries with no origin match any request.
+
+### param: BrowserContext.setHTTPCredentials.httpCredentials = %%-context-option-httpcredentials-%%
+* since: v1.66
+* langs: csharp, java, python
 
 ## async method: BrowserContext.setOffline
 * since: v1.8
