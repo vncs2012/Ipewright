@@ -1,6 +1,6 @@
 # Ipewright
 
-[![Chromium version](https://img.shields.io/badge/chromium-159.0.8154.33-blue.svg?logo=google-chrome)](https://www.chromium.org/Home) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE) [![CI](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml/badge.svg)](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml)
+[![Chromium version](https://img.shields.io/badge/chromium-160.0.8195.7-blue.svg?logo=google-chrome)](https://www.chromium.org/Home) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE) [![CI](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml/badge.svg)](https://github.com/vncs2012/Ipewright/actions/workflows/ipewright-ci.yml)
 
 **Ipewright** is a high-speed fork of [Playwright](https://github.com/microsoft/playwright) focused on **maximum execution speed** and **deterministic `BrowserContext` isolation** (zero state leaks), while keeping **100% RPC protocol compatibility** so the compiled Node.js driver works directly with unmodified **`playwright-python`**.
 
@@ -69,7 +69,7 @@ All numbers below are measured on Linux (Node v24, Chromium 159) against stock P
 ### Install via npm (1 command, no clone or build needed)
 
 ```bash
-npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.2/ipewright-test-0.1.2.tgz
+npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.3/ipewright-test-0.1.3.tgz
 ```
 
 All core Ipewright speed optimizations (`REUSE_CONTEXT`, `CONTEXT_POOL`, `KEEP_HTTP_CACHE`, `SMART_STABILITY`, `LPT_ORDER`, `MutationObserver` wakeup, and `getByRole` pre-filtering) are **enabled by default** — just run `npx playwright test` normally. Set `IPEWRIGHT_STRICT=1` if you ever need stock Playwright defaults.
