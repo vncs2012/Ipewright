@@ -21,7 +21,7 @@ import { gracefullyProcessExitDoNotHang } from '@utils/processLauncher';
 import { getPackageManagerExecCommand } from '@utils/env';
 import { packageJSON } from '../package';
 import { addTraceCommands } from '../tools/trace/traceCli';
-import { runDriver, runServer, launchBrowserServer } from './driver';
+import { runDriver, runServer, launchBrowserServer, launchWarmDaemon } from './driver';
 import { markDockerImage } from './installActions';
 import { open, codegen } from './browserActions';
 import { installBrowsers, uninstallBrowsers, installDeps } from './installActions';
@@ -201,6 +201,17 @@ export function decorateProgram(program: Command) {
       .option('--config <path-to-config-file>', 'JSON file with launchServer options')
       .action(async function(options) {
         launchBrowserServer(options.browser, options.config).catch(logErrorAndExit);
+      });
+
+  program
+      .command('warm-daemon', { hidden: true })
+      .requiredOption('--browser <browserName>', 'Browser name, one of "chromium", "firefox" or "webkit"')
+      .requiredOption('--state <path-to-state-file>', 'Path to warm daemon state JSON file')
+      .option('--ttl <ms>', 'Idle timeout in milliseconds', '300000')
+      .option('--config <path-to-config-file>', 'JSON file with launchServer options')
+      .action(async function(options) {
+        const ttlMs = Number(options.ttl) || 300_000;
+        launchWarmDaemon(options.browser, options.state, ttlMs, options.config).catch(logErrorAndExit);
       });
 
   program

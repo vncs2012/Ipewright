@@ -84,7 +84,7 @@ export abstract class Browser extends SdkObject {
   private _downloads = new Map<string, Download>();
   _defaultContext: BrowserContext | null = null;
   private _startedClosing = false;
-  private _contextForReuse: { context: BrowserContext, hash: string, params: channels.BrowserNewContextForReuseParams } | undefined;
+  private _contextsForReuse = new Map<string, { context: BrowserContext, hash: string, params: channels.BrowserNewContextForReuseParams }>();
   readonly _contextPool: ContextPool;
   _closeReason: string | undefined;
   _isBrowserCollocatedWithServer: boolean = true;
@@ -145,14 +145,15 @@ export abstract class Browser extends SdkObject {
     }
   }
 
-  async newContextForReuse(progress: Progress, params: channels.BrowserNewContextForReuseParams): Promise<BrowserContext> {
+  async newContextForReuse(progress: Progress, params: channels.BrowserNewContextForReuseParams, ownerKey: string = 'default'): Promise<BrowserContext> {
     const hash = BrowserContext.reusableContextHash(params);
-    if (!this._contextForReuse || hash !== this._contextForReuse.hash || !this._contextForReuse.context.canResetForReuse()) {
-      const hadPreviousContext = Boolean(this._contextForReuse);
-      const replacedTainted = Boolean(this._contextForReuse && hash === this._contextForReuse.hash && !this._contextForReuse.context.canResetForReuse());
-      if (this._contextForReuse) {
-        const oldContext = this._contextForReuse.context;
-        this._contextForReuse = undefined;
+    const current = this._contextsForReuse.get(ownerKey);
+    if (!current || hash !== current.hash || !current.context.canResetForReuse()) {
+      const hadPreviousContext = Boolean(current);
+      const replacedTainted = Boolean(current && hash === current.hash && !current.context.canResetForReuse());
+      if (current) {
+        const oldContext = current.context;
+        this._contextsForReuse.delete(ownerKey);
         if (replacedTainted)
           oldContext.close(nullProgress, { reason: 'Tainted context discarded' }).catch(() => {});
         else
@@ -167,27 +168,34 @@ export abstract class Browser extends SdkObject {
         if (needReadyPage)
           await context.newPage(progress);
       }
-      this._contextForReuse = { context, hash, params: { ...params } };
-      this._contextPool.prewarm(hash, params, true /* withPage */);
-      return this._contextForReuse.context;
+      this._contextsForReuse.set(ownerKey, { context, hash, params: { ...params } });
+      return context;
     }
-    await this._contextForReuse.context.resetForReuse(progress, params);
-    this._contextPool.prewarm(hash, params, true /* withPage */);
-    return this._contextForReuse.context;
+    await current.context.resetForReuse(progress, params);
+    return current.context;
   }
 
-  onDisconnectedFromReusedContext() {
-    if (!this._contextForReuse)
+  onDisconnectedFromReusedContext(ownerKey: string = 'default') {
+    const current = this._contextsForReuse.get(ownerKey);
+    if (!current)
       return;
-    const { context, hash, params } = this._contextForReuse;
+    const { context, hash, params } = current;
     if (!context.canResetForReuse()) {
       context.close(nullProgress, { reason: 'Tainted context discarded' }).catch(() => {});
       this._contextPool.prewarm(hash, params, true /* withPage */);
     }
   }
 
-  contextForReuse() {
-    return this._contextForReuse?.context;
+  async cleanupContextForReuse(ownerKey: string) {
+    const current = this._contextsForReuse.get(ownerKey);
+    if (!current)
+      return;
+    this._contextsForReuse.delete(ownerKey);
+    await current.context.close(nullProgress, { reason: 'Reused context cleanup (connection terminated)' }).catch(() => {});
+  }
+
+  contextForReuse(ownerKey: string = 'default') {
+    return this._contextsForReuse.get(ownerKey)?.context;
   }
 
   downloadCreated(page: Page, uuid: string, url: string, suggestedFilename?: string, downloadFilename?: string) {

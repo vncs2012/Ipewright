@@ -67,6 +67,8 @@ function getStableRafCount(defaultCount: number): number {
     if (Number.isFinite(parsed) && parsed >= 0)
       return Math.floor(parsed);
   }
+  if (isIpewrightFeatureEnabled(process.env.IPEWRIGHT_ZERO_FRAME_TAX, true))
+    return 0;
   return defaultCount;
 }
 

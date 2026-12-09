@@ -25,6 +25,7 @@ import { ChannelOwner, apiCall } from './channelOwner';
 import { envObjectToArray } from './clientHelper';
 import { connectToBrowser } from './connect';
 import { TimeoutSettings } from './timeoutSettings';
+import { tryConnectWarmSession } from './warmSession';
 
 import type { Playwright } from './playwright';
 import type { ConnectOptions, LaunchOptions, LaunchPersistentContextOptions, LaunchServerOptions } from './types';
@@ -72,6 +73,9 @@ export class BrowserType extends ChannelOwner<channels.BrowserTypeChannel> imple
     options = { ...this._playwright._defaultLaunchOptions, ...options };
     if (options.tracesDir)
       options.tracesDir = path.resolve(options.tracesDir);
+    const warmBrowser = await tryConnectWarmSession(this, options);
+    if (warmBrowser)
+      return warmBrowser;
     const launchOptions = toLaunchParams(options);
     const browser = Browser.from((await this._channel.launch(launchOptions, new TimeoutSettings().launchTimeout(options))).browser);
     browser._connectToBrowserType(this, options, logger);

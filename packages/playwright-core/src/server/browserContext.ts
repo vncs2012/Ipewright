@@ -272,7 +272,7 @@ export abstract class BrowserContext<EM extends EventMap = EventMap> extends Sdk
     // All other properties force a new context.
     await this.clock.uninstall(progress);
     await progress.race(Promise.all([
-      this.setUserAgent(this._options.userAgent),
+      hasContextParamUpdates ? this.setUserAgent(this._options.userAgent) : Promise.resolve(),
       this.doUpdateDefaultEmulatedMedia(),
       this.doUpdateDefaultViewport(),
     ]));

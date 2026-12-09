@@ -37,8 +37,10 @@ type BrowserDispatcherOptions = {
 
 export class BrowserDispatcher extends Dispatcher<Browser, channels.BrowserChannel, BrowserTypeDispatcher> implements channels.BrowserChannel {
   _type_Browser = true;
+  private static _nextReuseOwnerId = 0;
   private _options: BrowserDispatcherOptions;
   private _isolatedContexts = new Set<BrowserContext>();
+  private readonly _reuseOwnerKey = `dispatcher-${++BrowserDispatcher._nextReuseOwnerId}`;
 
   constructor(scope: BrowserTypeDispatcher, browser: Browser, options: BrowserDispatcherOptions = {}) {
     super(scope, browser, 'Browser', { version: browser.version(), name: browser.options.name, browserName: browser.options.browserType });
@@ -78,20 +80,22 @@ export class BrowserDispatcher extends Dispatcher<Browser, channels.BrowserChann
   }
 
   async newContextForReuse(params: channels.BrowserNewContextForReuseParams, progress: Progress): Promise<channels.BrowserNewContextForReuseResult> {
-    const context = await this._object.newContextForReuse(progress, params);
+    const ownerKey = (this._options.isolateContexts && process.env.IPEWRIGHT_WARM_DAEMON === '1') ? this._reuseOwnerKey : 'default';
+    const context = await this._object.newContextForReuse(progress, params, ownerKey);
     const contextDispatcher = BrowserContextDispatcher.from(this, context);
     this._dispatchEvent('context', { context: contextDispatcher });
     return { context: contextDispatcher };
   }
 
   async disconnectFromReusedContext(params: channels.BrowserDisconnectFromReusedContextParams, progress: Progress): Promise<void> {
-    const context = this._object.contextForReuse();
+    const ownerKey = (this._options.isolateContexts && process.env.IPEWRIGHT_WARM_DAEMON === '1') ? this._reuseOwnerKey : 'default';
+    const context = this._object.contextForReuse(ownerKey);
     const contextDispatcher = context ? this.connection.existingDispatcher<BrowserContextDispatcher>(context) : undefined;
     if (contextDispatcher) {
       await progress.race(contextDispatcher.stopPendingOperations(new Error(params.reason)));
       contextDispatcher._dispose();
     }
-    this._object.onDisconnectedFromReusedContext();
+    this._object.onDisconnectedFromReusedContext(ownerKey);
   }
 
   async close(params: channels.BrowserCloseParams, progress: Progress): Promise<void> {
@@ -143,6 +147,9 @@ export class BrowserDispatcher extends Dispatcher<Browser, channels.BrowserChann
   }
 
   async cleanupContexts() {
-    await Promise.all(Array.from(this._isolatedContexts).map(context => context.close(nullProgress, { reason: 'Global context cleanup (connection terminated)' })));
+    const cleanups: Promise<void>[] = Array.from(this._isolatedContexts).map(context => context.close(nullProgress, { reason: 'Global context cleanup (connection terminated)' }));
+    if (this._options.isolateContexts && process.env.IPEWRIGHT_WARM_DAEMON === '1')
+      cleanups.push(this._object.cleanupContextForReuse(this._reuseOwnerKey));
+    await Promise.all(cleanups);
   }
 }

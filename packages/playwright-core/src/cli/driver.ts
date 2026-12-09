@@ -96,3 +96,66 @@ export async function launchBrowserServer(browserName: string, configFile?: stri
   const server = await browserType.launchServer(options);
   console.log(server.wsEndpoint());
 }
+
+export async function launchWarmDaemon(browserName: string, stateFile: string, ttlMs: number, configFile?: string) {
+  process.env.IPEWRIGHT_WARM_DAEMON = '1';
+  let options: LaunchServerOptions = {};
+  if (configFile) {
+    try {
+      options = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    } finally {
+      fs.unlinkSync(configFile);
+    }
+  }
+  const browserType = (playwright as any)[browserName] as BrowserType;
+  const server = await browserType.launchServer({ ...options, host: '127.0.0.1' });
+
+  const removeState = () => {
+    try {
+      const current = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      if (current.pid === process.pid)
+        fs.unlinkSync(stateFile);
+    } catch {
+      // Ignore missing or concurrently replaced state file.
+    }
+  };
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown)
+      return;
+    shuttingDown = true;
+    clearInterval(idleTimer);
+    removeState();
+    await server.close().catch(() => {});
+    gracefullyProcessExitDoNotHang(0);
+  };
+
+  const payload = JSON.stringify({
+    wsEndpoint: server.wsEndpoint(),
+    pid: process.pid,
+    createdAt: Date.now(),
+    ttlMs,
+  });
+  const tmpFile = `${stateFile}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, payload, { mode: 0o600 });
+  fs.renameSync(tmpFile, stateFile);
+
+  const idleTimer = setInterval(() => {
+    try {
+      const stat = fs.statSync(stateFile);
+      if (Date.now() - stat.mtimeMs > ttlMs)
+        void shutdown();
+    } catch {
+      void shutdown();
+    }
+  }, Math.min(15_000, Math.max(2_000, Math.floor(ttlMs / 4))));
+  idleTimer.unref();
+
+  server.on('close', () => {
+    removeState();
+    gracefullyProcessExitDoNotHang(0);
+  });
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
+}
