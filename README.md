@@ -69,7 +69,7 @@ All numbers below are measured on Linux (Node v24, Chromium 159) against stock P
 ### Install via npm (1 command, no clone or build needed)
 
 ```bash
-npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.4/ipewright-test-0.1.4.tgz
+npm i -D @playwright/test@https://github.com/vncs2012/Ipewright/releases/download/v0.1.5/ipewright-test-0.1.5.tgz
 ```
 
 All core Ipewright speed optimizations (`REUSE_CONTEXT`, `CONTEXT_POOL`, `KEEP_HTTP_CACHE`, `SMART_STABILITY`, `LPT_ORDER`, `MutationObserver` wakeup, and `getByRole` pre-filtering) are **enabled by default** — just run `npx playwright test` normally. Set `IPEWRIGHT_STRICT=1` if you ever need stock Playwright defaults.
@@ -130,6 +130,8 @@ All core speed features are **on by default** in production. Set `IPEWRIGHT_STRI
 | `IPEWRIGHT_KEEP_HTTP_CACHE` | `1` | Keeps HTTP/V8 bytecode cache across recycled contexts (cookies, storage, IndexedDB, CacheStorage, Service Workers, and permissions are still cleared). |
 | `IPEWRIGHT_AUDIT_LEAKS` | `off` | Set `warn` (or `1`) to log residual state after reset; set `strict` to fail immediately on any leak. |
 | `IPEWRIGHT_SMART_STABILITY` | `1` | Skips extra stability RAF waits when `getAnimations()` reports no active animations on the element or its ancestors. |
+| `IPEWRIGHT_ZERO_FRAME_TAX` | `1` | Skips extra stability RAF frames on clicks/hovers while keeping visibility, enabled, and hit-target checks intact. |
+| `IPEWRIGHT_WARM_SESSION` | `1` (standalone) | Keeps a local headless Chromium daemon warm for 5 min between standalone script runs (`1` forces on in `playwright-test`, `0` disables). |
 | `IPEWRIGHT_FAST_POLLING` | `off` | Set `1` for tighter retry polling backoff (`[10, 20, 40, 80, 150]` ms). |
 | `IPEWRIGHT_POLL_BACKOFF` | *(unset)* | Custom comma-separated polling backoff in ms (e.g. `10,25,50,100`). |
 | `IPEWRIGHT_STABLE_RAF_COUNT` | Browser default | Override stability animation frame count (`0` disables RAF stability waits). |
