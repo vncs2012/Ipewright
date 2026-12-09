@@ -1041,7 +1041,8 @@ export interface Page {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   on(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -1356,7 +1357,8 @@ export interface Page {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   addListener(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -1771,7 +1773,8 @@ export interface Page {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   prependListener(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -5391,7 +5394,8 @@ export interface Page {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   waitForEvent(event: 'dialog', optionsOrPredicate?: { predicate?: (dialog: Dialog) => boolean | Promise<boolean>, timeout?: number, signal?: AbortSignal } | ((dialog: Dialog) => boolean | Promise<boolean>)): Promise<Dialog>;
@@ -9364,7 +9368,8 @@ export interface BrowserContext {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   on(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -9643,7 +9648,8 @@ export interface BrowserContext {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   addListener(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -10012,7 +10018,8 @@ export interface BrowserContext {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   prependListener(event: 'dialog', listener: (dialog: Dialog) => any): this;
@@ -10918,7 +10925,8 @@ export interface BrowserContext {
    *
    * **NOTE** When no [page.on('dialog')](https://playwright.dev/docs/api/class-page#page-event-dialog) or
    * [browserContext.on('dialog')](https://playwright.dev/docs/api/class-browsercontext#browser-context-event-dialog)
-   * listeners are present, all dialogs are automatically dismissed.
+   * listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are
+   * automatically accepted.
    *
    */
   waitForEvent(event: 'dialog', optionsOrPredicate?: { predicate?: (dialog: Dialog) => boolean | Promise<boolean>, timeout?: number, signal?: AbortSignal } | ((dialog: Dialog) => boolean | Promise<boolean>)): Promise<Dialog>;
@@ -11859,18 +11867,13 @@ export interface Browser {
 
     /**
      * Emulates consistent viewport for each page. Defaults to an 1280x720 viewport. Use `null` to disable the consistent
-     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
-     * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
-     * fullscreen mode or trigger the web Fullscreen API.
+     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport).
      *
-     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
-     * fixed viewport if you need consistent page dimensions without a window manager.
-     *
-     * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
-     * window size defined by the operating system. It makes the execution of the tests non-deterministic.
+     * **NOTE** The `null` value opts out from the default presets, makes viewport depend on the host window size defined
+     * by the operating system. It makes the execution of the tests non-deterministic.
      *
      */
-    viewport?: null|"maximized"|{
+    viewport?: null|{
       /**
        * page width in pixels.
        */
@@ -14671,7 +14674,11 @@ export interface Locator {
    * 1. Includes element references `[ref=e2]`. 2. Does not wait for an element matching the locator, and throws when
    *    no elements match. 3. Includes snapshots of `<iframe>`s inside the target. 4. Can omit names that repeat
    *    printed descendants, such as a heading containing a link. Names that identify dialogs, landmarks, groups,
-   *    tables and table headers are retained.
+   *    tables and table headers are retained. 5. Shortens link URLs relative to `document.baseURI` when possible,
+   *    otherwise uses a path starting with `/` for links on the same origin, or a full URL. Query strings and
+   *    fragments are preserved, so resolving the printed URL against `document.baseURI` gives the original target.
+   *    6. Includes `/baseURI` on iframe nodes for resolving links inside each iframe. For the top-level document,
+   *    the base URI is normally the page URL.
    * @param options
    */
   ariaSnapshot(options?: {
@@ -14736,6 +14743,7 @@ export interface Locator {
    * - Boolean and value properties for element state flags: `checked`, `disabled`, `expanded`, `active`, `invalid`,
    *   `level`, `pressed`, `required` and `selected`.
    * - Additional element properties, for example `url` for links and `placeholder` for text boxes.
+   * - `baseURI` Base URI of an iframe document in AI-optimized snapshots, used to resolve links in its children.
    * - `ref` Element reference for AI-optimized snapshots.
    * - `cursor` Set to `"pointer"` for clickable elements in AI-optimized snapshots.
    * - `box` Bounding box of the element when
@@ -18346,18 +18354,13 @@ export interface BrowserType<Unused = {}> {
 
     /**
      * Emulates consistent viewport for each page. Defaults to an 1280x720 viewport. Use `null` to disable the consistent
-     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
-     * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
-     * fullscreen mode or trigger the web Fullscreen API.
+     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport).
      *
-     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
-     * fixed viewport if you need consistent page dimensions without a window manager.
-     *
-     * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
-     * window size defined by the operating system. It makes the execution of the tests non-deterministic.
+     * **NOTE** The `null` value opts out from the default presets, makes viewport depend on the host window size defined
+     * by the operating system. It makes the execution of the tests non-deterministic.
      *
      */
-    viewport?: null|"maximized"|{
+    viewport?: null|{
       /**
        * page width in pixels.
        */
@@ -18396,6 +18399,17 @@ export interface BrowserType<Unused = {}> {
    * @param options
    */
   launchServer(options?: {
+    /**
+     * List of `Host` header values that the server accepts, for example `['playwright:3000']` when clients connect
+     * through a reverse proxy at `ws://playwright:3000/`. Each value must match the `Host` header exactly, with the port
+     * when the header has one. Pass `['*']` to accept any value.
+     *
+     * This list replaces the default one. By default, a server on a loopback address accepts only `localhost`,
+     * `127.0.0.1` and `[::1]` with any port, to protect it from DNS rebinding, and a server on another address accepts
+     * any value.
+     */
+    allowedHosts?: Array<string>;
+
     /**
      * **NOTE** Use custom browser args at your own risk, as some of them may break Playwright functionality.
      *
@@ -24533,7 +24547,7 @@ export interface WebStorage {
  * ```
  *
  * **Supported Electron versions are:**
- * - v21+
+ * - v32+
  *
  * **Known issues:**
  *
@@ -25675,18 +25689,13 @@ export interface AndroidDevice {
 
     /**
      * Emulates consistent viewport for each page. Defaults to an 1280x720 viewport. Use `null` to disable the consistent
-     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
-     * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
-     * fullscreen mode or trigger the web Fullscreen API.
+     * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport).
      *
-     * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
-     * fixed viewport if you need consistent page dimensions without a window manager.
-     *
-     * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
-     * window size defined by the operating system. It makes the execution of the tests non-deterministic.
+     * **NOTE** The `null` value opts out from the default presets, makes viewport depend on the host window size defined
+     * by the operating system. It makes the execution of the tests non-deterministic.
      *
      */
-    viewport?: null|"maximized"|{
+    viewport?: null|{
       /**
        * page width in pixels.
        */
@@ -27120,18 +27129,13 @@ export interface BrowserContextOptions {
 
   /**
    * Emulates consistent viewport for each page. Defaults to an 1280x720 viewport. Use `null` to disable the consistent
-   * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport). Use `"maximized"` to disable
-   * viewport emulation and maximize native browser windows.  This is only supported in headed mode and does not enter
-   * fullscreen mode or trigger the web Fullscreen API.
+   * viewport emulation. Learn more about [viewport emulation](https://playwright.dev/docs/emulation#viewport).
    *
-   * On Linux with X11, native window maximization requires a window manager.  Xvfb alone does not provide one.  Use a
-   * fixed viewport if you need consistent page dimensions without a window manager.
-   *
-   * **NOTE** The `null` and `"maximized"` values opt out from the default presets and make viewport depend on the host
-   * window size defined by the operating system. It makes the execution of the tests non-deterministic.
+   * **NOTE** The `null` value opts out from the default presets, makes viewport depend on the host window size defined
+   * by the operating system. It makes the execution of the tests non-deterministic.
    *
    */
-  viewport?: null|"maximized"|ViewportSize;
+  viewport?: null|ViewportSize;
 }
 
 export interface ViewportSize {
