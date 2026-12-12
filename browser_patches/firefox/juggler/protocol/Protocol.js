@@ -54,7 +54,6 @@ browserTypes.Geolocation = {
 browserTypes.DownloadOptions = {
   behavior: t.Optional(t.Enum(['saveToDisk', 'cancel'])),
   downloadsDir: t.Optional(t.String),
-  legacyInterceptor: t.Optional(t.Boolean),
 };
 
 const pageTypes = {};
@@ -326,12 +325,6 @@ const Browser = {
         javaScriptDisabled: t.Boolean,
       }
     },
-    'setIsolatedWorldExtendedPrincipal': {
-      params: {
-        browserContextId: t.Optional(t.String),
-        extendedPrincipal: t.Boolean,
-      }
-    },
     'setLocaleOverride': {
       params: {
         browserContextId: t.Optional(t.String),
@@ -359,7 +352,7 @@ const Browser = {
     'setDefaultViewport': {
       params: {
         browserContextId: t.Optional(t.String),
-        viewport: t.Nullable(pageTypes.Viewport),
+        viewport: t.Nullable(t.Either(t.Enum(['maximized']), pageTypes.Viewport)),
       }
     },
     'setInitScripts': {

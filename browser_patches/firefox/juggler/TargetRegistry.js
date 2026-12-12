@@ -8,6 +8,7 @@ const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolk
 const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
 const {Downloads} = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs');
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const {windowManager} = ChromeUtils.importESModule("chrome://remote/content/shared/WindowManager.sys.mjs");
 
 const Cr = Components.results;
 
@@ -31,92 +32,6 @@ let globalContextCloseCounter = 0;
 let lastMousePointerId = 0;
 
 const HELPER_APP_DIALOG_CONTRACT_ID = '@mozilla.org/helperapplauncherdialog;1';
-
-class DownloadInterceptor {
-  constructor(registry) {
-    this._registry = registry
-    this._handlerToUuid = new Map();
-    this._uuidToHandler = new Map();
-    this._registered = false;
-  }
-
-  register() {
-    if (this._registered)
-      return;
-    this._registered = true;
-    const extHelperAppSvc = Cc["@mozilla.org/uriloader/external-helper-app-service;1"].getService(Ci.nsIExternalHelperAppService);
-    extHelperAppSvc.setDownloadInterceptor(this);
-  }
-
-  //
-  // nsIDownloadInterceptor implementation.
-  //
-  interceptDownloadRequest(externalAppHandler, request, browsingContext, outFile) {
-    if (!(request instanceof Ci.nsIChannel))
-      return false;
-    const channel = request.QueryInterface(Ci.nsIChannel);
-    let pageTarget = this._registry._browserIdToTarget.get(channel.loadInfo.browsingContext.top.browserId);
-    if (!pageTarget)
-      return false;
-
-    const browserContext = pageTarget.browserContext();
-    const options = browserContext.downloadOptions;
-    if (!options || !options.legacyInterceptor)
-      return false;
-
-    const uuid = helper.generateId();
-    let file = null;
-    if (options.behavior === 'saveToDisk') {
-      file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-      file.initWithPath(options.downloadsDir);
-      file.append(uuid);
-
-      try {
-        file.create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o600);
-      } catch (e) {
-        dump(`WARNING: interceptDownloadRequest failed to create file: ${e}\n`);
-        return false;
-      }
-    }
-    outFile.value = file;
-    this._handlerToUuid.set(externalAppHandler, uuid);
-    this._uuidToHandler.set(uuid, externalAppHandler);
-    const downloadInfo = {
-      uuid,
-      browserContextId: browserContext.browserContextId,
-      pageTargetId: pageTarget.id(),
-      frameId: helper.browsingContextToFrameId(channel.loadInfo.browsingContext),
-      url: request.name,
-      suggestedFileName: externalAppHandler.suggestedFileName,
-    };
-    this._registry.emit(TargetRegistry.Events.DownloadCreated, downloadInfo);
-    return true;
-  }
-
-  onDownloadComplete(externalAppHandler, canceled, errorName) {
-    const uuid = this._handlerToUuid.get(externalAppHandler);
-    if (!uuid)
-      return;
-    this._handlerToUuid.delete(externalAppHandler);
-    this._uuidToHandler.delete(uuid);
-    const downloadInfo = {
-      uuid,
-      error: errorName,
-    };
-    if (canceled === 'NS_BINDING_ABORTED') {
-      downloadInfo.canceled = true;
-    }
-    this._registry.emit(TargetRegistry.Events.DownloadFinished, downloadInfo);
-  }
-
-  async cancelDownload(uuid) {
-    const externalAppHandler = this._uuidToHandler.get(uuid);
-    if (!externalAppHandler) {
-      return;
-    }
-    await externalAppHandler.cancel(Cr.NS_BINDING_ABORTED);
-  }
-}
 
 // See also BiDi implementation at
 // - remote/webdriver-bidi/HelperAppDialogHandler.sys.mjs
@@ -182,7 +97,7 @@ class DownloadManager {
       show: (launcher, context, reason) => {
         const pageTarget = this._pageTargetForLauncher(launcher);
         const options = pageTarget?.browserContext().downloadOptions;
-        if (!options || options.legacyInterceptor) {
+        if (!options) {
           original ||= this._createOriginalDialog();
           original.show(launcher, context, reason);
           return;
@@ -193,7 +108,7 @@ class DownloadManager {
       promptForSaveToFileAsync: (launcher, context, defaultFileName, suggestedFileExtension, forcePrompt) => {
         const pageTarget = this._pageTargetForLauncher(launcher);
         const options = pageTarget?.browserContext().downloadOptions;
-        if (!options || options.legacyInterceptor) {
+        if (!options) {
           original ||= this._createOriginalDialog();
           original.promptForSaveToFileAsync(launcher, context, defaultFileName, suggestedFileExtension, forcePrompt);
           return;
@@ -299,7 +214,6 @@ export class TargetRegistry {
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
     this._downloadManager = new DownloadManager(this);
-    this._downloadInterceptor = new DownloadInterceptor(this);
 
     // Cleanup containers from previous runs (if any)
     for (const identity of ContextualIdentityService.getPublicIdentities()) {
@@ -340,7 +254,7 @@ export class TargetRegistry {
       }
       if (!browserContext)
         throw new Error(`Internal error: cannot find context for userContextId=${userContextId}`);
-      const target = new PageTarget(this, window, tab, browserContext, openerTarget);
+      const target = new PageTarget(this, window, tab, browserContext, openerTarget, hasExplicitSize);
       target.updateOverridesForBrowsingContext(tab.linkedBrowser.browsingContext);
       if (!hasExplicitSize)
         target.updateViewportSize();
@@ -469,7 +383,6 @@ export class TargetRegistry {
   }
 
   async cancelDownload(options) {
-    await this._downloadInterceptor.cancelDownload(options.uuid);
     await this._downloadManager.cancelDownload(options.uuid);
   }
 
@@ -615,7 +528,7 @@ export class TargetRegistry {
 }
 
 export class PageTarget {
-  constructor(registry, win, tab, browserContext, opener) {
+  constructor(registry, win, tab, browserContext, opener, hasExplicitSize) {
     helper.decorateAsEventEmitter(this);
 
     this._targetId = helper.generateId();
@@ -627,6 +540,8 @@ export class PageTarget {
     this._tab = tab;
     this._linkedBrowser = tab.linkedBrowser;
     this._browserContext = browserContext;
+    this._hasExplicitSize = hasExplicitSize;
+    this._windowMaximized = false;
     this._viewportSize = undefined;
     this._deviceScaleFactor = undefined;
     this._screenSize = undefined;
@@ -785,8 +700,7 @@ export class PageTarget {
 
   updateCacheDisabled(browsingContext = this._linkedBrowser.browsingContext) {
     const enableFlags = Ci.nsIRequest.LOAD_NORMAL;
-    const disableFlags = Ci.nsIRequest.LOAD_BYPASS_CACHE |
-                  Ci.nsIRequest.INHIBIT_CACHING;
+    const disableFlags = Ci.nsIRequest.LOAD_BYPASS_CACHE;
 
     browsingContext.defaultLoadFlags = (this._browserContext.disableCache || this.disableCache) ? disableFlags : enableFlags;
   }
@@ -871,6 +785,10 @@ export class PageTarget {
     }
   }
 
+  waitingForWindowMaximized() {
+    return this._browserContext.viewportMaximized && !this._hasExplicitSize && !this._windowMaximized;
+  }
+
   async updateViewportSize() {
     await waitForWindowReady(this._window);
     this.updateDPPXOverride();
@@ -887,6 +805,10 @@ export class PageTarget {
     // default viewport.
     const viewportSize = this._viewportSize || this._browserContext.defaultViewportSize;
     if (viewportSize) {
+      if (this._windowMaximized) {
+        await windowManager.restoreWindow(this._window);
+        this._windowMaximized = false;
+      }
       const {width, height} = viewportSize;
       this._linkedBrowser.style.setProperty('width', width + 'px');
       this._linkedBrowser.style.setProperty('height', height + 'px');
@@ -907,6 +829,12 @@ export class PageTarget {
       this._linkedBrowser.closest('.browserStack').style.removeProperty('overflow');
       this._linkedBrowser.closest('.browserStack').style.removeProperty('contain');
       this._linkedBrowser.closest('.browserStack').style.removeProperty('scrollbar-width');
+
+      if (this.waitingForWindowMaximized()) {
+        await windowManager.maximizeWindow(this._window);
+        this._windowMaximized = true;
+        this.emit(PageTarget.Events.WindowMaximized);
+      }
 
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._activateDocShellAndRun(() => this._channel.connect('').send('awaitViewportDimensions', {
@@ -1138,6 +1066,7 @@ export class PageTarget {
 PageTarget.Events = {
   ScreencastFrame: Symbol('PageTarget.ScreencastFrame'),
   Crashed: Symbol('PageTarget.Crashed'),
+  WindowMaximized: Symbol('PageTarget.WindowMaximized'),
   DialogOpened: Symbol('PageTarget.DialogOpened'),
   DialogClosed: Symbol('PageTarget.DialogClosed'),
 };
@@ -1200,6 +1129,7 @@ class BrowserContext {
     this.deviceScaleFactor = undefined;
     this.screenSize = undefined;
     this.isMobile = undefined;
+    this.viewportMaximized = false;
     this.defaultUserAgent = null;
     this.timezoneOverride = undefined;
     this.languageOverride = undefined;
@@ -1346,9 +1276,7 @@ class BrowserContext {
     this.downloadOptions = downloadOptions;
     for (const page of this.pages)
       page.updateDownloadFolderOverride();
-    if (downloadOptions?.legacyInterceptor)
-      this._registry._downloadInterceptor.register();
-    else if (downloadOptions)
+    if (downloadOptions)
       await this._registry._downloadManager.register();
   }
 
@@ -1359,10 +1287,12 @@ class BrowserContext {
   }
 
   async setDefaultViewport(viewport) {
-    this.defaultViewportSize = viewport ? viewport.viewportSize : undefined;
-    this.deviceScaleFactor = viewport ? viewport.deviceScaleFactor : undefined;
-    this.screenSize = viewport ? viewport.screenSize : undefined;
-    this.isMobile = viewport ? viewport.isMobile : undefined;
+    this.viewportMaximized = viewport === 'maximized';
+    const metrics = this.viewportMaximized ? undefined : viewport;
+    this.defaultViewportSize = metrics ? metrics.viewportSize : undefined;
+    this.deviceScaleFactor = metrics ? metrics.deviceScaleFactor : undefined;
+    this.screenSize = metrics ? metrics.screenSize : undefined;
+    this.isMobile = metrics ? metrics.isMobile : undefined;
     await Promise.all(Array.from(this.pages).map(page => page.updateViewportSize()));
   }
 

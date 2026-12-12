@@ -22,12 +22,14 @@ import { locatorOrSelectorAsSelector } from '@isomorphic/locatorParser';
 import { ManualPromise } from '@isomorphic/manualPromise';
 import { eventsHelper } from '@utils/eventsHelper';
 import { disposeAll } from '@isomorphic/disposable';
+import { renderAriaSnapshotAsYaml } from '@isomorphic/ariaSnapshotRenderer';
 import { waitForCompletion, eventWaiter } from './utils';
 import { LogFile } from './logFile';
 import { ModalState } from './tool';
 import { handleDialog } from './dialogs';
 import { uploadFile } from './files';
 import { listWebMCPTools } from './webmcp';
+import { diffAriaSnapshots } from './snapshotDiff';
 
 import type { AriaSnapshotJSON } from '@isomorphic/ariaSnapshot';
 import type { Disposable } from '@isomorphic/disposable';
@@ -101,9 +103,19 @@ export type TabHeader = {
   isolatedContext?: string;
 };
 
+type PageSnapshot = {
+  revision: number;
+  snapshot: AriaSnapshotJSON;
+  boxes: boolean;
+};
+
 type TabSnapshot = {
   ariaSnapshot: string;
   ariaSnapshotJSON?: AriaSnapshotJSON;
+  // Set for snapshots of the whole page. The changes are relative to the previous revision.
+  revision?: number;
+  previousRevision?: number;
+  changes?: string[];
   modalStates: ModalState[];
   events: EventEntry[];
   consoleLink?: string;
@@ -128,6 +140,7 @@ export class Tab extends EventEmitter<TabEventsInterface> {
   private _initializedPromise: Promise<void>;
   private _recentEventEntries: EventEntry[] = [];
   private _webmcpTools: WebMCPListing | undefined;
+  private _lastPageSnapshot: PageSnapshot | undefined;
   private _consoleLog: LogFile;
   private _eventHandlerErrors: ConsoleMessage[] = [];
   private _disposables: Disposable[];
@@ -158,6 +171,10 @@ export class Tab extends EventEmitter<TabEventsInterface> {
           fileChooser: chooser,
           clearedBy: { tool: uploadFile.schema.name, skill: 'upload' }
         });
+      }),
+      eventsHelper.addEventListener(p, 'framenavigated', frame => {
+        if (frame === p.mainFrame())
+          this._modalStates = [];
       }),
       eventsHelper.addEventListener(p, 'dialog', dialog => this._dialogShown(dialog)),
       eventsHelper.addEventListener(p, 'dialogclosed', dialog => this._dialogClosed(dialog)),
@@ -420,7 +437,7 @@ export class Tab extends EventEmitter<TabEventsInterface> {
     const { promise: downloadEvent, abort: abortDownloadEvent } = eventWaiter<playwright.Download>(this.page, 'download', 3000);
     let modalStates: ModalState[];
     try {
-      modalStates = await this.raceAgainstModalStates(async () => {
+      modalStates = await this.raceAgainstNewModalState(async () => {
         await this.page.goto(url, { waitUntil: 'domcontentloaded', ...this.navigationTimeoutOptions });
       });
       abortDownloadEvent();
@@ -530,29 +547,21 @@ export class Tab extends EventEmitter<TabEventsInterface> {
     // Kick the WebMCP refresh off next to the aria snapshot so its latency hides behind the tree walk.
     const webmcpPromise = updateWebMCP ? this.updateWebMCPTools() : undefined;
     let tabSnapshot: TabSnapshot | undefined;
+    let pageSnapshot: AriaSnapshotJSON | undefined;
     let modalStates: ModalState[] = [];
     if (ariaFormat !== 'none') {
       modalStates = await this.raceAgainstModalStates(async () => {
-        if (ariaFormat === 'json') {
-          const ariaSnapshotJSON = root
-            ? await root.ariaSnapshotJSON({ mode: 'ai', depth, boxes })
-            : await this.page.ariaSnapshotJSON({ mode: 'ai', depth, boxes });
-          tabSnapshot = {
-            ariaSnapshot: '',
-            ariaSnapshotJSON,
-            modalStates: [],
-            events: [],
-          };
-        } else {
-          const ariaSnapshot = root
-            ? await root.ariaSnapshot({ mode: 'ai', depth, boxes })
-            : await this.page.ariaSnapshot({ mode: 'ai', depth, boxes });
-          tabSnapshot = {
-            ariaSnapshot,
-            modalStates: [],
-            events: [],
-          };
-        }
+        const ariaSnapshotJSON = root
+          ? await root.ariaSnapshotJSON({ mode: 'ai', depth, boxes })
+          : await this.page.ariaSnapshotJSON({ mode: 'ai', depth, boxes });
+        if (!root && depth === undefined)
+          pageSnapshot = ariaSnapshotJSON;
+        tabSnapshot = {
+          ariaSnapshot: ariaFormat === 'json' ? '' : renderAriaSnapshotAsYaml(ariaSnapshotJSON),
+          ariaSnapshotJSON: ariaFormat === 'json' ? ariaSnapshotJSON : undefined,
+          modalStates: [],
+          events: [],
+        };
       });
     } else if (this.modalStates().length) {
       // Matches the aria path's modal fallback below, without the race: there
@@ -565,6 +574,9 @@ export class Tab extends EventEmitter<TabEventsInterface> {
       tabSnapshot = { ariaSnapshot: '', modalStates: [], events: [] };
     }
     if (tabSnapshot) {
+      // A snapshot that lost the race against a modal state is not returned, so it must not become the baseline.
+      if (pageSnapshot)
+        Object.assign(tabSnapshot, this._trackPageSnapshot(pageSnapshot, !!boxes));
       tabSnapshot.consoleLink = await this._consoleLog.take(relativeTo);
       tabSnapshot.events = this._recentEventEntries;
       this._recentEventEntries = [];
@@ -578,6 +590,14 @@ export class Tab extends EventEmitter<TabEventsInterface> {
     if (webmcpPromise)
       await this.raceAgainstModalStates(() => webmcpPromise);
     return result;
+  }
+
+  private _trackPageSnapshot(snapshot: AriaSnapshotJSON, boxes: boolean): Pick<TabSnapshot, 'revision' | 'previousRevision' | 'changes'> {
+    const previous = this._lastPageSnapshot?.boxes === boxes ? this._lastPageSnapshot : undefined;
+    const changes = previous ? diffAriaSnapshots(previous.snapshot, snapshot) : undefined;
+    const revision = changes?.length === 0 ? previous!.revision : this.context.nextSnapshotRevision();
+    this._lastPageSnapshot = { revision, snapshot, boxes };
+    return { revision, previousRevision: previous?.revision, changes };
   }
 
   webmcpTools(): WebMCPListing | undefined {

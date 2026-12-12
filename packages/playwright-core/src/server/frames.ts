@@ -660,8 +660,7 @@ export class Frame extends SdkObject<FrameEventMap> {
   }
 
   async raceNavigationAction(progress: Progress, action: () => Promise<network.Response | null>): Promise<network.Response | null> {
-    progress.setAllowConcurrentOrNestedRaces(true);
-    const result = await progress.race(LongStandingScope.raceMultiple([
+    return await progress.race(LongStandingScope.raceMultiple([
       this._detachedScope,
       this._page.openScope,
     ], action().catch(e => {
@@ -674,8 +673,6 @@ export class Frame extends SdkObject<FrameEventMap> {
       }
       throw e;
     })));
-    progress.setAllowConcurrentOrNestedRaces(false);
-    return result;
   }
 
   redirectNavigation(url: string, documentId: string, referer: string | undefined) {
@@ -970,7 +967,6 @@ export class Frame extends SdkObject<FrameEventMap> {
         this._onClearLifecycle();
         tagPromise.resolve();
       });
-      progress.setAllowConcurrentOrNestedRaces(true);
       const lifecyclePromise = progress.race(tagPromise).then(() => this.waitForLoadState(progress, waitUntil));
       const contentPromise = progress.race(context.evaluate(({ html, tag }) => {
         document.open();
@@ -979,7 +975,6 @@ export class Frame extends SdkObject<FrameEventMap> {
         document.close();
       }, { html, tag }));
       await Promise.all([contentPromise, lifecyclePromise]);
-      progress.setAllowConcurrentOrNestedRaces(false);
       return null;
     }).finally(() => {
       this._page.frameManager._consoleMessageTags.delete(tag);
@@ -1755,8 +1750,6 @@ export class Frame extends SdkObject<FrameEventMap> {
     if (timeout === 0)
       return;
     const context = await progress.race(this.utilityContext());
-
-    progress.setAllowConcurrentOrNestedRaces(true);
     await Promise.all([
       // wait for double raf
       progress.race(context.evaluate(() => new Promise(x => {
@@ -1766,7 +1759,6 @@ export class Frame extends SdkObject<FrameEventMap> {
       }))),
       progress.wait(timeout),
     ]);
-    progress.setAllowConcurrentOrNestedRaces(false);
   }
 
   _onDetached(error = new Error('Frame was detached')) {
